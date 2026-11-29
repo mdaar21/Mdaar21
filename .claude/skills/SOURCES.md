@@ -16,3 +16,14 @@
 Note: mem-search, timeline-report and how-it-works need the claude-mem plugin and its local worker to be installed.
 
 Designers' taste skills were reviewed file by file before install: text-only, no download-and-run commands, no network calls, no secrets. dominikmartn/hue was rejected (its script runs `npx --yes`).
+
+## Studio skills (TikTok)
+
+| Skill | Source | Pinned commit | Tree | License |
+|---|---|---|---|---|
+| ai-video-vision | https://github.com/i-smiling-buddha/ai-video-vision-skill | 55adbd5b210d9b6e399410a3bffea82e30b14ff4 | 586729dbac269d7eff310480608195e405667c3f | MIT |
+| reverse-niche | https://github.com/jutsuhq/reverse-niche-skill | c84c3462fe006b0a8a06fa52e75c5977063faf74 | e4a5c2fc19aaade9f31f9ddbb1e585eee5a78223 | MIT |
+
+yt-dlp is a command-line tool, not a skill, so it is not stored here. Install it in a new session with `pip install --user yt-dlp`.
+
+Note: `vv.py setup` (ai-video-vision) can clone whisper.cpp and download whisper models from the internet. The studio uses watch mode with frames only and does not run `setup`.
