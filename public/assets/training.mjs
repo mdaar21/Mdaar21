@@ -124,6 +124,18 @@ export function workoutTotals(logs, sessions = []) {
     volume:Math.round(logs.reduce((sum,x)=>sum+x.weight*x.reps,0)),
   };
 }
+/** The book's movement for an exercise first, then its printed alternatives, each with the video and picture the book gives it. */
+export function movements(ex) {
+  return [{name:ex.en,video:ex.video,crop:ex.image?.crop},...ex.alternatives.map(a=>({name:a.name,video:a.video,crop:a.crop}))];
+}
+/** Only plain YouTube links are opened. */
+export const safeVideo = url => typeof url==='string'&&/^https:\/\/(www\.)?(youtu\.be|youtube\.com)\/[\w\-/?=&.%]+$/.test(url)?url:null;
+/** Where one picture sits on its book card, in percent, cut a little inside the printed frame. */
+export function cropBox(rect, inset = .03, width = 1038, height = 550) {
+  if (!Array.isArray(rect)||rect.length!==4||!rect.every(Number.isFinite)) return null;
+  const [x,y,w,h]=rect,dx=w*inset,dy=h*inset,box={x:x+dx,y:y+dy,w:w-2*dx,h:h-2*dy};
+  return {...box,ratio:box.w*width/(box.h*height)};
+}
 const escape = value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const kilos = value => String(Math.round(value*100)/100);
 const clock = seconds => { const h=Math.floor(seconds/3600),m=Math.floor(seconds%3600/60),s=seconds%60,two=x=>String(x).padStart(2,'0'); return h?`${h}:${two(m)}:${two(s)}`:`${two(m)}:${two(s)}`; };
@@ -139,6 +151,9 @@ export function countAr(count, [one, two, few, many]) {
 const words={sets:['مجموعة واحدة','مجموعتين','مجموعات','مجموعة'],minutes:['دقيقة واحدة','دقيقتين','دقائق','دقيقة'],exercises:['تمرين واحد','تمرينين','تمارين','تمرين']};
 const countEn=(count,word)=>`${count.toLocaleString('en')} ${word}${count===1?'':'s'}`;
 const tickIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const playIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.8v12.4L18.5 12z"/></svg>';
+const listIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01"/></svg>';
+const nextIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg>';
 
 async function mountTraining() {
   const bridge=window.Mdaar,host=document.getElementById('t-training'),progress=document.getElementById('t-progress');
@@ -148,8 +163,8 @@ async function mountTraining() {
   try {const response=await fetch('/data/training-programs.json');if(!response.ok)throw new Error();data=await response.json();}
   catch {host.textContent='تعذر تحميل البرنامج. أعد المحاولة بعد التحقق من الاتصال.';delete host.dataset.trainingReady;return;}
   let state=cleanState(bridge.load(TRAINING_KEY,null),data);
-  let pendingDraft=null,view='today',finished=null,restWasRunning=false;
-  const pictures=new Set();
+  // view: today or the log. mode: the day's list, or one exercise at a time (current is its place in the day)
+  let pendingDraft=null,view='today',mode='list',current=0,finished=null,restWasRunning=false;
   const english=()=>bridge.getLanguage?.()==='en';
   const L=(ar,en)=>english()?en:ar;
   const short=day=>(shortNames[day.en]||[day.name,day.en])[english()?1:0];
@@ -180,6 +195,12 @@ async function mountTraining() {
   }
   closeStale();
   let selectedDay=suggestedDay(data,state);
+  const theDay=()=>data.programs[state.program].days[selectedDay];
+  const isLive=()=>Boolean(state.active&&state.active.program===state.program&&state.active.dayIndex===selectedDay);
+  const doneSets=id=>dayLogs(dayKey(),state.program,selectedDay).filter(x=>x.exercise===id).length;
+  // Open the first exercise that still has sets left
+  const firstOpen=()=>{const i=theDay().exercises.findIndex(id=>doneSets(id)<data.exercises[id].sets);return i<0?0:i;};
+  if(isLive()){mode='focus';current=firstOpen();}
   // The rest bar sits on the page itself: the tab's entry animation would otherwise pin it inside the tab
   const restBar=document.createElement('div');restBar.className='wk-rest';restBar.hidden=true;document.body.append(restBar);
 
@@ -208,40 +229,41 @@ async function mountTraining() {
   window.addEventListener('mdaar:language',()=>{render();applyLanguage();});
   const dateName=date=>new Intl.DateTimeFormat(english()?'en-GB':'ar-u-nu-latn-ca-gregory',{weekday:'long',day:'numeric',month:'long'}).format(new Date(`${date}T12:00:00`));
 
-  function render() {
-    host.innerHTML=`<div class="wk">
+  function render(direction='') {
+    const focus=view==='today'&&mode==='focus';
+    host.innerHTML=`<div class="wk${focus?' is-focus':''}">${focus?focusView(direction):`
       <div class="wk-top"><h1>${L('التمارين','Training')}</h1>
         <div class="wk-seg" role="group" aria-label="${L('العرض','View')}"><button type="button" data-wk-view="today" aria-pressed="${view==='today'}">${L('تمرين اليوم','Today')}</button><button type="button" data-wk-view="history" aria-pressed="${view==='history'}">${L('السجل','Log')}</button></div></div>
       <p id="training-status" class="wk-status" role="status" aria-live="polite"></p>
-      ${view==='today'?todayView():historyView()}
+      ${view==='today'?listView():historyView()}`}
     </div>`;
     restBar.innerHTML=`<span>${L('راحة','Rest')}</span><strong id="wk-rest-time" role="timer">00:00</strong><button type="button" data-rest-add="-15" aria-label="${L('أنقص 15 ثانية','15 seconds less')}">−15</button><button type="button" data-rest-add="15" aria-label="${L('زد 15 ثانية','15 seconds more')}">+15</button><button type="button" data-rest-skip>${L('تخطَّ','Skip')}</button>`;
     restBar.classList.remove('is-over');
     if(pendingDraft)storageFailure();
     tick();
   }
+  // The day's list: pick the day, see its exercises, start
   function planBar() {
-    const active=state.active,days=trainingDays(data.programs[state.program]),today=dayKey();
+    const days=trainingDays(data.programs[state.program]),today=dayKey();
     return `<div class="wk-plan">
-      ${active?'':`<div class="wk-programs" role="group" aria-label="${L('البرنامج','Programme')}">${['4','5'].map(p=>`<button type="button" data-wk-program="${p}" aria-pressed="${state.program===p}">${L(`${p} أيام`,`${p} days`)}</button>`).join('')}</div>`}
       <div class="wk-days" role="group" aria-label="${L('اختر تمرينك','Choose your workout')}">${days.map(({day,index})=>{
-        const done=dayLogs(today,state.program,index).length>0,locked=active&&active.dayIndex!==index;
+        const done=dayLogs(today,state.program,index).length>0,locked=state.active&&state.active.dayIndex!==index;
         return `<button type="button" data-wk-day="${index}" aria-pressed="${index===selectedDay}" ${locked?'aria-disabled="true"':''}><b>${escape(short(day))}</b><small>${done?L('مسجّل اليوم','Logged today'):L(countAr(day.exercises.length,words.exercises),countEn(day.exercises.length,'exercise'))}</small></button>`;}).join('')}</div>
+      ${state.active?'':`<div class="wk-programs" role="group" aria-label="${L('البرنامج','Programme')}">${['4','5'].map(p=>`<button type="button" data-wk-program="${p}" aria-pressed="${state.program===p}">${L(`برنامج ${p} أيام`,`${p}-day plan`)}</button>`).join('')}</div>`}
     </div>`;
   }
-  function sessionBar() {
-    const day=data.programs[state.program].days[selectedDay],active=state.active&&state.active.dayIndex===selectedDay&&state.active.program===state.program;
-    const started=dayLogs(dayKey(),state.program,selectedDay).length>0,count=day.exercises.length;
-    return `<div class="wk-bar${active?' is-live':''}"><div><h2>${escape(english()?day.en:day.name)}</h2><p>${L(`${countAr(count,words.exercises)} · 3 مجموعات لكل تمرين · راحة 90 ثانية`,`${countEn(count,'exercise')} · 3 sets each · 90 s rest`)}</p></div>
-      ${active?`<div class="wk-clock"><span class="wk-clock-time" id="wk-clock" role="timer" aria-label="${L('مدة التمرين','Workout time')}">00:00</span><button type="button" class="wk-btn" data-wk-finish>${L('إنهاء التمرين','Finish workout')}</button></div>`
-        :`<button type="button" class="wk-btn wk-btn-main" data-wk-start>${started?L('كمّل التمرين','Continue workout'):L('ابدأ التمرين','Start workout')}</button>`}</div>`;
-  }
-  function todayView() {
-    const day=data.programs[state.program].days[selectedDay],today=dayKey();
+  function listView() {
+    const day=theDay(),live=isLive(),started=dayLogs(dayKey(),state.program,selectedDay).length>0;
+    const sets=day.exercises.reduce((sum,id)=>sum+data.exercises[id].sets,0),title=escape(english()?day.en:day.name);
     return `${planBar()}
-      <section class="wk-session" aria-label="${escape(day.name)}">${sessionBar()}
-        ${finished?`<div class="wk-done" role="status"><b>${L('انحفظ تمرينك','Workout saved')}</b><span>${finishedLine(finished)}</span><button type="button" class="wk-link" data-wk-view="history">${L('افتح السجل','Open the log')}</button></div>`:''}
-        <div class="wk-list">${day.exercises.map(id=>card(id,today)).join('')}</div>
+      <section class="wk-day" aria-label="${title}">
+        <div class="wk-day-head">
+          <div><h2>${title}</h2><p>${L(`${countAr(day.exercises.length,words.exercises)} · ${countAr(sets,words.sets)}`,`${countEn(day.exercises.length,'exercise')} · ${countEn(sets,'set')}`)}</p></div>
+          ${live?`<span class="wk-clock-time" id="wk-clock" role="timer" aria-label="${L('مدة التمرين','Workout time')}">00:00</span>`:''}
+        </div>
+        ${finished?finishedBox(finished):''}
+        <button type="button" class="wk-btn wk-btn-main wk-go" data-wk-go>${live||started?L('كمّل التمرين','Continue workout'):L('ابدأ التمرين','Start workout')}</button>
+        <ol class="wk-lineup">${day.exercises.map((id,i)=>item(id,i)).join('')}</ol>
       </section>
       <details class="wk-guide"><summary>${L('قبل تبدأ: التسخين والوزن المناسب','Before you start: warm-up and load')}</summary>
         <p>${L('سخّن 5 دقائق مشي سريع أو دراجة خفيفة، حرّك كتوفك، وبعدها مجموعة أو ثنتين خفيفة قبل أول تمرين ثقيل. مجموعات التسخين ما تنسجل.','Warm up for 5 minutes of brisk walking or light cycling, move your shoulders, then do one or two light sets before the first heavy exercise. Warm-up sets are not logged.')}</p>
@@ -249,19 +271,67 @@ async function mountTraining() {
         <p>${L('تحت «آخر مرة» تشوف أرقامك من آخر تمرين، وإذا ضغطت ✓ والخانة فاضية ينحفظ نفس الرقم.','“Last time” shows your numbers from your last workout. Tap ✓ with an empty box to log the same number again.')}</p></details>
       <p class="wk-safe">${L('البرنامج من الكتاب وليس وصفة لك أنت. تعلّم الحركة مع مدرب، ووقّف فورًا إذا حسيت بألم حاد أو دوخة.','The programme comes from the book and is not personal advice. Learn each movement with a coach, and stop at once if you feel sharp pain or dizziness.')}</p>`;
   }
-  function finishedLine(f) {
-    const parts=[L(countAr(f.minutes,words.minutes),`${f.minutes} min`),L(countAr(f.sets,words.sets),countEn(f.sets,'set'))];
-    if(f.volume)parts.push(L(`${f.volume.toLocaleString('en')} كجم رفعتها`,`${f.volume.toLocaleString('en')} kg lifted`));
-    return parts.join(' · ');
+  function finishedBox(f) {
+    const figure=(value,label)=>`<div><b>${value.toLocaleString('en')}</b><span>${label}</span></div>`;
+    return `<div class="wk-done" role="status"><p>${L('انحفظ تمرينك','Workout saved')}</p>
+      <div class="wk-done-figures">${figure(f.minutes,L('الدقائق','Minutes'))}${figure(f.sets,L('المجموعات','Sets'))}${f.volume?figure(f.volume,L('الكيلوات','Kilos')):''}</div>
+      <button type="button" class="wk-link" data-wk-view="history">${L('افتح السجل','Open the log')}</button></div>`;
   }
   function variantOf(id) {
     const ex=data.exercises[id],names=[ex.en,...ex.alternatives.map(v=>v.name)];
     return names.includes(state.choice[id])?state.choice[id]:ex.en;
   }
-  function card(id,today) {
-    const ex=data.exercises[id],timed=Boolean(ex.seconds),variant=variantOf(id),names=[ex.en,...ex.alternatives.map(v=>v.name)];
+  const movementOf=id=>{const moves=movements(data.exercises[id]),name=variantOf(id);return moves.find(m=>m.name===name)||moves[0];};
+  // One drawing cut from the book card. The card stays as it is; only the frame around it changes.
+  function tile(ex,move,className,alt='',inset=.03) {
+    const src=ex.image?.src,box=cropBox(move?.crop,inset,ex.image?.width,ex.image?.height);
+    if(!box||!/^\/assets\/exercises\/[a-z0-9-]+\.png$/.test(src||''))return `<span class="wk-tile ${className} is-empty" aria-hidden="true"></span>`;
+    const f=value=>value.toFixed(3);
+    return `<span class="wk-tile ${className}" style="--x:${f(box.x)};--y:${f(box.y)};--w:${f(box.w)};--h:${f(box.h)};aspect-ratio:${box.ratio.toFixed(4)}"><img src="${escape(src)}" width="${ex.image.width}" height="${ex.image.height}" alt="${escape(alt)}" decoding="async"></span>`;
+  }
+  const doseText=ex=>`<span dir="ltr">${ex.sets} × ${ex.seconds?`${ex.seconds[0]}–${ex.seconds.at(-1)}`:`${ex.repRange[0]}–${ex.repRange[1]}`}</span>${ex.seconds?` ${L('ثانية','s')}`:''}`;
+  function item(id,i) {
+    const ex=data.exercises[id],variant=variantOf(id),done=doneSets(id),complete=done>=ex.sets;
+    return `<li><button type="button" class="wk-item${complete?' is-done':''}" data-wk-open="${i}">
+      <span class="wk-item-n" aria-hidden="true">${i+1}</span>${tile(ex,movementOf(id),'wk-thumb')}
+      <span class="wk-item-text"><b>${escape(english()?variant:ex.name)}</b><small>${english()?'':`<bdi lang="en">${escape(variant)}</bdi> · `}${doseText(ex)}</small></span>
+      <span class="wk-item-state">${complete?`${tickIcon}<span class="wk-sr">${L('مكتمل','Done')}</span>`:done?`<span dir="ltr">${done}/${ex.sets}</span><span class="wk-sr">${L('مجموعات مسجلة','sets logged')}</span>`:''}</span></button></li>`;
+  }
+  // One exercise at a time
+  function focusView(direction) {
+    return `${focusHead()}${steps()}<p id="training-status" class="wk-status" role="status" aria-live="polite"></p>${stage(direction)}${moveBar()}`;
+  }
+  function focusHead() {
+    const live=isLive();
+    return `<div class="wk-fhead">
+      <button type="button" class="wk-icon" data-wk-list aria-label="${L('كل تمارين اليوم','All of today’s exercises')}">${listIcon}</button>
+      <div class="wk-fhead-title"><b>${escape(short(theDay()))}</b>${live?`<span class="wk-clock-time" id="wk-clock" role="timer" aria-label="${L('مدة التمرين','Workout time')}">00:00</span>`:`<small>${L('الوقت يبدأ مع أول مجموعة','The clock starts with your first set')}</small>`}</div>
+      ${live?`<button type="button" class="wk-btn wk-finish" data-wk-finish>${L('إنهاء','Finish')}</button>`:''}
+    </div>`;
+  }
+  function steps() {
+    return `<div class="wk-steps" role="group" aria-label="${L('تمارين اليوم','Today’s exercises')}">${theDay().exercises.map((id,i)=>{
+      const ex=data.exercises[id],done=doneSets(id);
+      return `<button type="button" data-wk-open="${i}" class="${done>=ex.sets?'is-done':done?'is-part':''}"${i===current?' aria-current="step"':''} aria-label="${escape(`${i+1}. ${english()?variantOf(id):ex.name}`)}"><i></i></button>`;}).join('')}</div>`;
+  }
+  function stage(direction='') {
+    const day=theDay(),id=day.exercises[current],ex=data.exercises[id],variant=variantOf(id),moves=movements(ex),move=movementOf(id),video=safeVideo(move.video);
+    // The big picture keeps nearly the whole drawing; its edges fade into the paper instead
+    const picture=tile(ex,move,'wk-hero-tile','',.012);
+    const hero=video?`<a class="wk-hero" href="${escape(video)}" target="_blank" rel="noopener noreferrer" aria-label="${L(`شاهد طريقة أداء ${escape(move.name)} على يوتيوب`,`Watch how to do ${escape(move.name)} on YouTube`)}">${picture}<span class="wk-play" aria-hidden="true">${playIcon}<span>${L('شاهد طريقة الأداء','Watch how')}</span></span></a>`:`<div class="wk-hero">${picture}</div>`;
+    const reps=ex.seconds?`${ex.seconds[0]}–${ex.seconds.at(-1)}`:`${ex.repRange[0]}–${ex.repRange[1]}`;
+    return `<article class="wk-stage${direction?` from-${direction}`:''}" data-wk-ex="${id}">
+      <p class="wk-count">${L(`التمرين ${current+1} من ${day.exercises.length}`,`Exercise ${current+1} of ${day.exercises.length}`)}</p>
+      ${hero}
+      <div class="wk-name"><h2 tabindex="-1">${escape(english()?variant:ex.name)}</h2>${english()?'':`<p><bdi lang="en">${escape(variant)}</bdi></p>`}</div>
+      ${moves.length>1?`<div class="wk-swap" role="group" aria-label="${L('اختر الحركة اللي بتسويها','Pick the movement you will do')}">${moves.map((m,i)=>`<button type="button" data-wk-swap="${id}" data-name="${escape(m.name)}" aria-pressed="${m.name===variant}">${tile(ex,m,'wk-swap-tile')}<span><small>${i?L('البديل','Alternative'):L('من الكتاب','In the book')}</small><bdi lang="en">${escape(m.name)}</bdi></span></button>`).join('')}</div>`:''}
+      <dl class="wk-dose"><div><dt>${L('المجموعات','Sets')}</dt><dd>${ex.sets}</dd></div><div><dt>${ex.seconds?L('الثواني','Seconds'):L('التكرار','Reps')}</dt><dd dir="ltr">${reps}</dd></div><div><dt>${L('الراحة','Rest')}</dt><dd>${ex.restSeconds||90} ${L('ث','s')}</dd></div></dl>
+      ${setsBlock(id)}
+    </article>`;
+  }
+  function setsBlock(id) {
+    const ex=data.exercises[id],timed=Boolean(ex.seconds),variant=variantOf(id),today=dayKey();
     const logged=dayLogs(today,state.program,selectedDay).filter(x=>x.exercise===id),before=previousSets(state.logs,id,variant,today);
-    const target=`<span dir="ltr">${ex.sets} × ${timed?`${ex.seconds[0]}–${ex.seconds.at(-1)}`:`${ex.repRange[0]}–${ex.repRange[1]}`}</span>${timed?` ${L('ثانية','s')}`:''}`;
     const rows=Array.from({length:ex.sets},(_,i)=>{
       const log=logged.find(x=>x.setIndex===i),last=before[i];
       const lastText=last?(timed?`${last.seconds} ${L('ث','s')}`:`${kilos(last.weight)} × ${last.reps}`):'—';
@@ -271,13 +341,15 @@ async function mountTraining() {
         <input class="wk-in${timed?' wk-wide':''}" name="${second.name}" inputmode="numeric" autocomplete="off" enterkeyhint="done" value="${second.value??''}" placeholder="${escape(second.hint)}" aria-label="${timed?L(`الثواني، مجموعة ${i+1}`,`Seconds, set ${i+1}`):L(`التكرارات، مجموعة ${i+1}`,`Reps, set ${i+1}`)}">
         <button type="button" class="wk-tick" data-wk-tick aria-pressed="${Boolean(log)}" aria-label="${log?L(`ألغِ تسجيل المجموعة ${i+1}`,`Unlog set ${i+1}`):L(`سجّل المجموعة ${i+1}`,`Log set ${i+1}`)}">${tickIcon}</button></div>`;
     }).join('');
-    const shown=pictures.has(id)&&ex.image&&/^\/assets\/exercises\/[a-z0-9-]+\.png$/.test(ex.image.src);
-    return `<article class="wk-ex${logged.length>=ex.sets?' is-done':''}" data-wk-ex="${id}">
-      <div class="wk-ex-head"><div>${english()?`<h3>${escape(variant)}</h3><p>${target}</p>`:`<h3>${escape(ex.name)}</h3><p><bdi lang="en">${escape(variant)}</bdi> · ${target}</p>`}</div>${ex.image?`<button type="button" class="wk-link" data-wk-pic="${id}" aria-expanded="${Boolean(shown)}">${shown?L('أخفِ الصورة','Hide picture'):L('الصورة','Picture')}</button>`:''}</div>
-      ${names.length>1?`<div class="wk-swap" role="group" aria-label="${L('الحركة اللي بتسويها','The movement you will do')}">${names.map(name=>`<button type="button" data-wk-swap="${id}" data-name="${escape(name)}" aria-pressed="${name===variant}"><bdi lang="en">${escape(name)}</bdi></button>`).join('')}</div>`:''}
-      ${shown?`<figure class="wk-pic"><img src="${escape(ex.image.src)}" width="${ex.image.width}" height="${ex.image.height}" loading="lazy" decoding="async" alt="${L(`بطاقة ${escape(ex.en)} من الكتاب`,`The ${escape(ex.en)} card from the book`)}"><figcaption>${L(`من الكتاب · صفحة ${ex.image.sourcePage}`,`From the book · page ${ex.image.sourcePage}`)}</figcaption></figure>`:''}
-      <div class="wk-sets"><div class="wk-row wk-head" aria-hidden="true"><span>#</span><span>${L('آخر مرة','Last time')}</span>${timed?`<span class="wk-wide">${L('ثانية','Sec')}</span>`:`<span>${L('كجم','kg')}</span><span>${L('تكرار','Reps')}</span>`}<span></span></div>${rows}</div>
-    </article>`;
+    return `<div class="wk-sets" data-wk-sets="${id}"><div class="wk-row wk-head" aria-hidden="true"><span>#</span><span>${L('آخر مرة','Last time')}</span>${timed?`<span class="wk-wide">${L('ثانية','Sec')}</span>`:`<span>${L('كجم','kg')}</span><span>${L('تكرار','Reps')}</span>`}<span></span></div>${rows}</div>`;
+  }
+  function moveBar() {
+    const day=theDay(),id=day.exercises[current],ready=doneSets(id)>=data.exercises[id].sets,nextId=day.exercises[current+1];
+    const forward=nextId
+      ?`<button type="button" class="wk-btn wk-next${ready?' is-ready':''}" data-wk-step="1"><span><b>${L('التالي','Next')}</b><small>${escape(english()?variantOf(nextId):data.exercises[nextId].name)}</small></span>${nextIcon}</button>`
+      :isLive()?`<button type="button" class="wk-btn wk-next${ready?' is-ready':''}" data-wk-finish><span><b>${L('إنهاء التمرين','Finish workout')}</b></span></button>`
+      :`<button type="button" class="wk-btn wk-next" data-wk-list><span><b>${L('كل التمارين','All exercises')}</b></span></button>`;
+    return `<div class="wk-move"><button type="button" class="wk-btn wk-prev" data-wk-step="-1"${current===0?' disabled':''}>${L('السابق','Back')}</button>${forward}</div>`;
   }
   function historyView() {
     const groups=new Map();
@@ -304,10 +376,22 @@ async function mountTraining() {
       ${best.size?`<h2 class="wk-best-title">${L('أعلى وزن لكل تمرين','Heaviest set per exercise')}</h2><ul class="wk-best">${[...best.values()].map(x=>`<li><span>${english()?'':`${escape(data.exercises[x.exercise].name)} `}<bdi lang="en">${escape(x.variant)}</bdi></span><b><bdi lang="en">${kilos(x.weight)} × ${x.reps}</bdi></b><small>${escape(dateName(x.date))}</small></li>`).join('')}</ul>`:''}
       <p class="wk-safe">${L('سجلك محفوظ في هذا المتصفح بس. تقدر تنزّل نسخة منه من الإعدادات.','Your log is saved in this browser only. You can download a copy from Settings.')}</p></section>`;
   }
-  function refreshCard(id) { const el=host.querySelector(`[data-wk-ex="${id}"]`);if(el)el.outerHTML=card(id,dayKey()); }
+  // After a set changes only the parts that show it are drawn again, so the keyboard stays where it is
+  function redraw(selector,html) { const el=host.querySelector(selector);if(el)el.outerHTML=html; }
+  function refreshSets(id) { redraw(`[data-wk-sets="${id}"]`,setsBlock(id)); }
   function refreshChrome() {
-    const plan=host.querySelector('.wk-plan'),bar=host.querySelector('.wk-bar');
-    if(plan)plan.outerHTML=planBar();if(bar)bar.outerHTML=sessionBar();tick();
+    if(view==='today'&&mode==='focus'){redraw('.wk-fhead',focusHead());redraw('.wk-steps',steps());redraw('.wk-move',moveBar());}
+    else redraw('.wk-plan',planBar());
+    tick();
+  }
+  const focusTick=(id,index)=>host.querySelector(`[data-wk-row="${id}"][data-set="${index}"] [data-wk-tick]`)?.focus({preventScroll:true});
+  // Show one exercise; moving forward slides in from the reading side
+  function open(index,animate=true) {
+    const count=theDay().exercises.length,next=Math.max(0,Math.min(count-1,index));
+    const direction=animate&&view==='today'&&mode==='focus'&&next!==current?(next>current?'next':'back'):'';
+    current=next;mode='focus';view='today';finished=null;render(direction);
+    window.scrollTo({top:0});
+    host.querySelector('.wk-stage h2')?.focus({preventScroll:true});
   }
   function startRest(seconds) { if(bridge.save(REST_KEY,Date.now()+seconds*1000)===true){restWasRunning=true;tick();} }
   function logSet(row) {
@@ -315,7 +399,7 @@ async function mountTraining() {
     const same=x=>x.date===today&&x.program===state.program&&x.dayIndex===selectedDay&&x.exercise===id&&x.setIndex===index;
     const base=pendingDraft||state;
     if(row.classList.contains('is-done')) {
-      if(save({...base,logs:base.logs.filter(x=>!same(x))})){refreshCard(id);refreshChrome();renderProgress();}
+      if(save({...base,logs:base.logs.filter(x=>!same(x))})){refreshSets(id);refreshChrome();renderProgress();focusTick(id,index);}
       return;
     }
     // An empty box takes last time's number, like the placeholder shows
@@ -330,8 +414,11 @@ async function mountTraining() {
     const log={...set,date:today,program:state.program,dayIndex:selectedDay,exercise:id,setIndex:index,variant:variantOf(id),at:Date.now()};
     const active=base.active||{date:today,program:state.program,dayIndex:selectedDay,start:Date.now()};
     if(save({...base,active,logs:[...base.logs.filter(x=>!same(x)),log]})) {
-      finished=null;refreshCard(id);refreshChrome();renderProgress();startRest(ex.restSeconds||90);
-      const next=host.querySelector(`[data-wk-row="${id}"][data-set="${index}"]`);next?.querySelector('[data-wk-tick]')?.focus({preventScroll:true});
+      finished=null;refreshSets(id);refreshChrome();renderProgress();startRest(ex.restSeconds||90);
+      // With every set done, the way on to the next exercise lights up
+      const onward=doneSets(id)>=ex.sets&&host.querySelector('.wk-next');
+      if(onward){onward.focus({preventScroll:true});onward.scrollIntoView({block:'nearest',behavior:'smooth'});}
+      else focusTick(id,index);
     }
   }
   // Changing a number on a logged set saves it again
@@ -351,9 +438,9 @@ async function mountTraining() {
     bridge.save(REST_KEY,0);restWasRunning=false;
     const sessions=state.sessions.filter(s=>s.date===a.date&&s.program===a.program&&s.dayIndex===a.dayIndex);
     finished=logs.length?workoutTotals(logs,sessions):null;
-    render();renderProgress();
+    mode='list';view='today';render();renderProgress();
     if(!logs.length)bridge.announce(L('ما سجلت ولا مجموعة، فما انحفظ تمرين.','No sets were logged, so nothing was saved.'));
-    host.querySelector('.wk-bar')?.scrollIntoView({block:'start',behavior:'smooth'});
+    window.scrollTo({top:0,behavior:'smooth'});
   }
   function tick() {
     const clockEl=host.querySelector('#wk-clock');
@@ -398,28 +485,32 @@ async function mountTraining() {
   function setProgram(program) {
     if(!['4','5'].includes(program)||state.active)return;
     if(program!==state.program&&!save({...(pendingDraft||state),program}))return;
-    selectedDay=suggestedDay(data,state);finished=null;view='today';render();renderProgress();
+    selectedDay=suggestedDay(data,state);current=firstOpen();mode='list';finished=null;view='today';render();renderProgress();
   }
   window.MdaarTraining={setProgram};
   host.addEventListener('click',event=>{
     const target=event.target.closest('button');if(!target)return;
     if(target.dataset.trainingRetry!==undefined){retryPending();return;}
-    if(target.dataset.wkView){view=target.dataset.wkView;if(view==='history')finished=null;render();window.scrollTo({top:0});return;}
+    if(target.dataset.wkView){view=target.dataset.wkView;mode='list';if(view==='history')finished=null;render();window.scrollTo({top:0});return;}
     if(target.dataset.wkProgram){setProgram(target.dataset.wkProgram);return;}
     if(target.dataset.wkDay!==undefined){
       const index=Number(target.dataset.wkDay);
       if(state.active&&state.active.dayIndex!==index){bridge.announce(L('عندك تمرين شغّال. اضغط «إنهاء التمرين» أول.','A workout is running. Finish it first.'));return;}
-      selectedDay=index;finished=null;render();return;
+      selectedDay=index;current=firstOpen();finished=null;render();return;
     }
-    if(target.dataset.wkStart!==undefined){
-      if(save({...(pendingDraft||state),active:{date:dayKey(),program:state.program,dayIndex:selectedDay,start:Date.now()}})){finished=null;refreshChrome();}
-      return;
+    // Start the clock (once) and open the first exercise with sets left
+    if(target.dataset.wkGo!==undefined){
+      if(!state.active&&!save({...(pendingDraft||state),active:{date:dayKey(),program:state.program,dayIndex:selectedDay,start:Date.now()}}))return;
+      open(firstOpen(),false);return;
     }
+    if(target.dataset.wkOpen!==undefined){open(Number(target.dataset.wkOpen));return;}
+    if(target.dataset.wkStep){open(current+Number(target.dataset.wkStep));return;}
+    if(target.dataset.wkList!==undefined){mode='list';render();window.scrollTo({top:0});return;}
     if(target.dataset.wkFinish!==undefined){finish();return;}
-    if(target.dataset.wkPic){const id=target.dataset.wkPic;pictures.has(id)?pictures.delete(id):pictures.add(id);refreshCard(id);host.querySelector(`[data-wk-pic="${id}"]`)?.focus();return;}
+    // The picture, its video and the logged movement follow the choice
     if(target.dataset.wkSwap){
       const id=target.dataset.wkSwap;
-      if(save({...(pendingDraft||state),choice:{...state.choice,[id]:target.dataset.name}})){refreshCard(id);host.querySelector(`[data-wk-swap="${id}"][aria-pressed="true"]`)?.focus();}
+      if(save({...(pendingDraft||state),choice:{...state.choice,[id]:target.dataset.name}})){redraw('.wk-stage',stage());host.querySelector(`[data-wk-swap="${id}"][aria-pressed="true"]`)?.focus();}
       return;
     }
     if(target.dataset.wkTick!==undefined){logSet(target.closest('[data-wk-row]'));return;}
@@ -451,11 +542,11 @@ async function mountTraining() {
     const key=event.detail?.key;
     if(key===TRAINING_KEY||key===REST_KEY)return;
     state=cleanState(bridge.load(TRAINING_KEY,null),data);
-    if(key==='all'){pendingDraft=null;finished=null;selectedDay=suggestedDay(data,state);render();}
+    if(key==='all'){pendingDraft=null;finished=null;selectedDay=suggestedDay(data,state);mode=isLive()?'focus':'list';current=firstOpen();render();}
     renderProgress();
   });
   // Coming back to the tab on a new day opens that day's workout
-  window.addEventListener('mdaar:tab',event=>{tick();if(event.detail==='training'&&!state.active){closeStale();const day=suggestedDay(data,state);if(day!==selectedDay){selectedDay=day;finished=null;render();}}});
+  window.addEventListener('mdaar:tab',event=>{tick();if(event.detail==='training'&&!state.active){closeStale();const day=suggestedDay(data,state);if(day!==selectedDay){selectedDay=day;mode='list';current=firstOpen();finished=null;render();}}});
   render();renderProgress();host.dataset.trainingReady='true';setInterval(tick,1000);
 }
 if (typeof document !== 'undefined') {

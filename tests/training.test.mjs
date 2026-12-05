@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {validateSet,programmeDay,dayDistance,validDay,diarySummary,exerciseHistory,adherence,cleanState,suggestedDay,previousSets,workoutTotals,countAr} from '../public/assets/training.mjs';
+import {validateSet,programmeDay,dayDistance,validDay,diarySummary,exerciseHistory,adherence,cleanState,suggestedDay,previousSets,workoutTotals,countAr,movements,safeVideo,cropBox} from '../public/assets/training.mjs';
 const data=JSON.parse(await readFile(new URL('../public/data/training-programs.json',import.meta.url)));
 test('programs transcribe actual visible source pages without stale hidden layer exercises',()=>{
  assert.equal(data.programs['4'].days.filter(x=>!x.rest).length,4);
@@ -12,7 +12,23 @@ test('programs transcribe actual visible source pages without stale hidden layer
  assert.deepEqual(data.programs['4'].days[1].exercises,data.programs['4'].days[4].exercises);
  for(const p of Object.values(data.programs)) for(const d of p.days) for(const id of d.exercises) assert.ok(data.exercises[id]);
  assert.deepEqual(data.exercises.plank.seconds,[45,60,90]);
- assert.ok(Object.values(data.exercises).every(x=>x.video===null));
+});
+test('each picture opens the same video the book links to, and only YouTube links are used',async()=>{
+ const manifest=JSON.parse(await readFile(new URL('../docs/book/figures/manifest.json',import.meta.url)));
+ const round=x=>Math.round(x*1000)/1000;
+ for(const ex of Object.values(data.exercises)){
+  const links=manifest.exercises[ex.id].videoLinks,moves=movements(ex);
+  assert.deepEqual(moves.map(m=>m.name),[ex.en,...ex.alternatives.map(a=>a.name)]);
+  assert.deepEqual(moves.map(m=>m.video),links.map(l=>l.url),`${ex.id}: the book's links, main movement first`);
+  moves.forEach((m,i)=>{assert.equal(safeVideo(m.video),m.video);assert.deepEqual(m.crop,links[i].rectPercent.map(round));});
+ }
+ for(const bad of ['javascript:alert(1)','https://evil.example/youtube.com/x','https://youtube.com.evil.example/x','http://youtu.be/x',null])assert.equal(safeVideo(bad),null);
+});
+test('a picture is cut from its book card a little inside the printed frame',()=>{
+ const box=cropBox([4,32,25,47],0.04);
+ assert.ok(Math.abs(box.x-5)<1e-9&&Math.abs(box.w-23)<1e-9&&Math.abs(box.y-33.88)<1e-9&&Math.abs(box.h-43.24)<1e-9);
+ assert.ok(Math.abs(cropBox([4.498,31.818,24.699,46.591],0).ratio-1)<0.01,'the book pictures are square');
+ assert.equal(cropBox(null),null);assert.equal(cropBox([1,2,3]),null);
 });
 test('set validation accepts Arabic numerals, zero load and timed sets',()=>{
  assert.deepEqual(validateSet({weight:'٢٠٫٥',reps:'١٢',rir:'٢'}),{weight:20.5,reps:12,rir:2,seconds:0});
