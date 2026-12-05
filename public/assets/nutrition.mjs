@@ -139,7 +139,7 @@ const macros=n=>`${decimal(n.kcal)} ${tr('calorieUnit')} · P ${decimal(n.p)} ·
 const loadFavorites=()=>{try {const a=JSON.parse(localStorage.getItem('mdaar_recipe_favorites')||'[]');return Array.isArray(a)?a.filter(x=>typeof x==='string' && byId[x]):[];}catch{return [];}};
 function notice(element,message){element.textContent=message;element.setAttribute('role','status');}
 function servingDetails(recipe,servings){
-  return `<ul>${recipe.ingredients.map(part=>{const food=ingredients[part.id];return `<li>${e(textName(food))}: <b>${decimal(part.grams*servings)} ${tr('gram')}</b> <small>(${e(language()==='en'?food.stateEn:food.state)})</small><small dir="ltr"> · NDB ${food.ndbId}</small></li>`}).join('')}</ul>`;
+  return `<ul>${recipe.ingredients.map(part=>{const food=ingredients[part.id];return `<li>${e(textName(food))}: <b>${decimal(part.grams*servings)} ${tr('gram')}</b> <small>(${e(language()==='en'?food.stateEn:food.state)})</small></li>`}).join('')}</ul>`;
 }
 function addRecipeToDiary(id,servings,category){
  const recipe=byId[id],n=calculateNutrition(recipe,ingredients,servings);
@@ -160,33 +160,39 @@ function nutritionFacts(n){
  const labels=language()==='en'?['kcal','Protein · g','Carbs · g','Fat · g']:['سعرة','بروتين · جم','كارب · جم','دهون · جم'];
  return `<dl class="nutrition-facts">${['kcal','p','c','f'].map((key,i)=>`<div><dt>${e(labels[i])}</dt><dd>${e(decimal(n[key]))}</dd></div>`).join('')}</dl>`;
 }
+// One short line per meal: calories and protein, the two numbers people choose by
+const whole=n=>Math.round(n).toLocaleString('en-US');
+const recipeLine=n=>language()==='en'?`${whole(n.kcal)} kcal · ${whole(n.p)} g protein`:`${whole(n.kcal)} سعرة · ${whole(n.p)} جم بروتين`;
+// A recipe card shows the name, that line, add and favourite; everything else waits behind «المكونات والطريقة»
 function card(baseRecipe){
  const recipe=recipeVersion(baseRecipe.id);
  const n=calculateNutrition(recipe,ingredients),saved=loadFavorites().includes(recipe.id);
  return `<article class="rc calculated-recipe" data-recipe-id="${recipe.id}">
- <div class="recipe-visual"><img src="${recipeArtwork(recipe)}" alt="${e(tr('illustration'))}" loading="lazy" decoding="async" width="800" height="480"><span class="recipe-goal">${tr(recipe.goal)}</span><span class="recipe-art-note">${language()==='en'?'Illustration':'رسم توضيحي'}</span></div>
- <div class="recipe-body"><div class="recipe-meta"><span>${recipe.minutes} ${language()==='en'?'min assembly':'دقيقة تجميع'}</span><span>${language()==='en'?'Source calculated':'محسوبة من المصدر'}</span></div><h3 class="recipe-title">${e(textName(recipe))}</h3>
- <p data-nr-modified class="note">${recipe.modified?(language()==='en'?'Modified ingredients; nutrition and allergens recalculated. Adjust preparation to the substitute.':'مكونات معدلة؛ أُعيد حساب المغذيات والحساسية. عدّل التحضير ليلائم البديل.'):''}</p>
- <div data-nr-totals>${nutritionFacts(n)}</div>
- <div class="recipe-tools"><label>${tr('servings')} <input data-nr-scale type="number" min="0.25" max="4" step="0.25" value="1"></label><button class="recipe-favorite mini g" type="button" data-nr-favorite aria-pressed="${saved}">${saved?tr('saved'):tr('favorite')}</button></div>
- <details class="recipe-detail"><summary>${tr('details')}</summary><div data-nr-ingredients>${servingDetails(recipe,1)}</div>${ingredientSelectors(baseRecipe,recipe)}<h4>${tr('steps')}</h4><ol>${(language()==='en'?recipe.stepsEn:recipe.steps).map(s=>`<li>${e(s)}</li>`).join('')}</ol><p data-nr-allergens><b>${tr('allergens')}:</b> ${recipe.allergens.map(a=>ALLERGENS[a]?.[language()==='en'?1:0]||a).join('، ') || tr('none')}</p><p class="note">${tr('warning')}</p><p class="note">${tr('review')} · ${tr('time')}</p></details>
- <button class="mini recipe-add" type="button" data-nr-add>${tr('add')} <span aria-hidden="true">＋</span></button><p class="note recipe-review">${tr('review')}</p><p data-nr-status class="note" aria-live="polite"></p></div></article>`;
+ <div class="recipe-visual"><img src="${recipeArtwork(recipe)}" alt="" loading="lazy" decoding="async" width="800" height="480"><span class="recipe-goal">${tr(recipe.goal)}</span></div>
+ <div class="recipe-body"><h3 class="recipe-title">${e(textName(recipe))}</h3>
+ <p class="recipe-line"><span data-nr-line>${recipeLine(n)}</span> · ${recipe.minutes} ${language()==='en'?'min':'دقيقة'}</p>
+ <div class="recipe-actions"><button class="mini recipe-add" type="button" data-nr-add>${tr('add')}</button><button class="recipe-favorite mini g" type="button" data-nr-favorite aria-pressed="${saved}" aria-label="${saved?tr('saved'):tr('favorite')}"><span aria-hidden="true">${saved?'★':'☆'}</span></button></div>
+ <p data-nr-status class="note" aria-live="polite"></p>
+ <details class="recipe-detail"><summary>${tr('details')}</summary><label class="recipe-servings">${tr('servings')} <input data-nr-scale type="number" min="0.25" max="4" step="0.25" value="1"></label><div data-nr-totals>${nutritionFacts(n)}</div><p data-nr-modified class="note">${recipe.modified?(language()==='en'?'Modified ingredients; nutrition and allergens recalculated. Adjust preparation to the substitute.':'مكونات معدلة؛ أُعيد حساب المغذيات والحساسية. عدّل التحضير ليلائم البديل.'):''}</p><h4>${tr('ingredients')}</h4><div data-nr-ingredients>${servingDetails(recipe,1)}</div>${ingredientSelectors(baseRecipe,recipe)}<h4>${tr('steps')}</h4><ol>${(language()==='en'?recipe.stepsEn:recipe.steps).map(s=>`<li>${e(s)}</li>`).join('')}</ol><p data-nr-allergens><b>${tr('allergens')}:</b> ${recipe.allergens.map(a=>ALLERGENS[a]?.[language()==='en'?1:0]||a).join('، ') || tr('none')}</p><p class="note">${tr('warning')}</p></details>
+ </div></article>`;
 }
+// Search on top, every filter in one «فلترة», the source note at the bottom
 function renderLibraryShell(){
- library.innerHTML=`<div class="card recipe-search-panel"><div class="library-heading"><div><p class="eyebrow" lang="en">FUEL YOUR EVERYDAY</p><h2>${tr('title')}</h2></div><span class="library-count">${recipes.length} <small>${language()==='en'?'meal ideas':'فكرة وجبة'}</small></span></div><p>${language()==='en'?'Find a meal for your day. Adjust the portion, change an ingredient, then save it to your diary.':'وجبتك المناسبة تبدأ من هنا. عدّل الحصة، استبدل مكوّناً، ثم أضفها إلى يومك.'}</p><div class="grid recipe-filter-grid"><label>${tr('search')}<input id="nr-query" type="search" maxlength="100" placeholder="${language()==='en'?'Chicken, oats, salad…':'دجاج، شوفان، سلطة…'}"></label><label>${tr('goal')}<select id="nr-goal"><option value="all">${tr('all')}</option><option value="cut">${tr('cut')}</option><option value="bulk">${tr('bulk')}</option></select></label><label>${language()==='en'?'Meal type':'نوع الوجبة'}<select id="nr-category"><option value="all">${language()==='en'?'All meals':'كل الوجبات'}</option>${['فطور','غداء','عشاء','سناك'].map((cat,i)=>`<option value="${cat}">${language()==='en'?['Breakfast','Lunch','Dinner','Snack'][i]:cat}</option>`).join('')}</select></label></div><details class="recipe-advanced-filters"><summary>${language()==='en'?'Calories & protein filters':'تصفية بالسعرات والبروتين'}</summary><div class="grid"><label>${tr('max')}<input id="nr-max-kcal" type="number" min="0" max="3000" step="50" placeholder="—"></label><label>${tr('protein')}<input id="nr-min-protein" type="number" min="0" max="200" placeholder="—"></label></div></details><div class="library-filter-footer"><label><input id="nr-favorites" type="checkbox"> ${tr('favorites')}</label><p id="nr-count" role="status"></p></div><details class="nutrition-source-details"><summary>${language()==='en'?'Nutrition source and review status':'مصدر القيم وحالة المراجعة'}</summary><p class="note">${tr('intro')}</p><p class="note"><a href="/data/nutrition-usda-sr28.json" target="_blank" rel="noopener">${tr('source')}</a></p><p class="note">${tr('cost')}</p></details></div><div id="nr-results" class="grid recipe-grid"></div><div class="gr recipe-pagination"><button id="nr-prev" class="mini g" type="button">${tr('previous')}</button><span id="nr-page" aria-live="polite"></span><button id="nr-next" class="mini g" type="button">${tr('next')}</button></div>`;
+ const en=language()==='en';
+ library.innerHTML=`<div class="card recipe-search-panel"><label class="recipe-search"><span class="sr-only">${tr('search')}</span><input id="nr-query" type="search" maxlength="100" placeholder="${en?'Search: chicken, oats, salad…':'ابحث: دجاج، شوفان، سلطة…'}"></label><details class="recipe-filters"><summary>${en?'Filter':'فلترة'}</summary><div class="grid recipe-filter-grid"><label>${tr('goal')}<select id="nr-goal"><option value="all">${tr('all')}</option><option value="cut">${tr('cut')}</option><option value="bulk">${tr('bulk')}</option></select></label><label>${en?'Meal type':'نوع الوجبة'}<select id="nr-category"><option value="all">${en?'All meals':'كل الوجبات'}</option>${['فطور','غداء','عشاء','سناك'].map((cat,i)=>`<option value="${cat}">${en?['Breakfast','Lunch','Dinner','Snack'][i]:cat}</option>`).join('')}</select></label><label>${tr('max')}<input id="nr-max-kcal" type="number" min="0" max="3000" step="50" placeholder="—"></label><label>${tr('protein')}<input id="nr-min-protein" type="number" min="0" max="200" placeholder="—"></label><label class="check"><input id="nr-favorites" type="checkbox"> ${tr('favorites')}</label></div></details><p id="nr-count" class="note" role="status"></p></div><div id="nr-results" class="grid recipe-grid"></div><div class="gr recipe-pagination"><button id="nr-prev" class="mini g" type="button">${tr('previous')}</button><span id="nr-page" aria-live="polite"></span><button id="nr-next" class="mini g" type="button">${tr('next')}</button></div><details class="nutrition-source-details"><summary>${en?'Where the numbers come from':'من وين الأرقام؟'}</summary><p class="note">${tr('intro')}</p><p class="note"><a href="/data/nutrition-usda-sr28.json" target="_blank" rel="noopener">${tr('source')}</a></p><p class="note">${tr('review')} · ${tr('time')}</p><p class="note">${tr('cost')}</p></details>`;
  renderRecipes();
 }
 function renderRecipes(){
  const list=filterRecipes(recipes,ingredients,{query:library.querySelector('#nr-query').value,goal:library.querySelector('#nr-goal').value,category:library.querySelector('#nr-category').value,maxKcal:+library.querySelector('#nr-max-kcal').value,minProtein:+library.querySelector('#nr-min-protein').value,favorites:library.querySelector('#nr-favorites').checked?loadFavorites():undefined});
  const pages=Math.max(1,Math.ceil(list.length/8));page=Math.min(page,pages-1);
  library.querySelector('#nr-results').innerHTML=list.slice(page*8,page*8+8).map(card).join('') || `<p class="msg">${tr('empty')}</p>`;
- notice(library.querySelector('#nr-count'),`${list.length} / ${recipes.length}`);
+ notice(library.querySelector('#nr-count'),language()==='en'?`${list.length} of ${recipes.length} recipes`:`${list.length} وصفة من ${recipes.length}`);
  library.querySelector('#nr-page').textContent=`${page+1} / ${pages}`;
  library.querySelector('#nr-prev').disabled=page===0;library.querySelector('#nr-next').disabled=page===pages-1;
 }
 function renderPlannerShell({reset=false}={}){
  const previous=!reset?[...planner.querySelectorAll('input,select')].map(input=>({id:input.id,value:input.value,name:input.name,checked:input.checked})):[];
- planner.innerHTML=`<div class="card"><h2>${tr('planner')}</h2><p>${tr('plannerIntro')}</p><p id="np-target-note" class="note">${tr('noTarget')}</p><div class="grid"><label>${tr('kcal')}<input id="np-kcal" type="number" min="1200" max="6000" step="1" required></label><label>${tr('p')}<input id="np-protein" type="number" min="0" max="1000"></label><label>${tr('c')}<input id="np-carbs" type="number" min="0" max="1000"></label><label>${tr('f')}<input id="np-fat" type="number" min="0" max="1000"></label><label>${tr('meals')}<select id="np-meals"><option>3</option><option selected>4</option><option>5</option></select></label><label>${tr('days')}<select id="np-days"><option value="1">${tr('day')}</option><option value="7">${tr('week')}</option></select></label><label>${tr('goal')}<select id="np-goal"><option value="all">${tr('all')}</option><option value="cut">${tr('cut')}</option><option value="bulk">${tr('bulk')}</option></select></label><label>${tr('minutes')}<input id="np-minutes" type="number" value="15" min="10" max="120"></label></div><label>${tr('exclude')}<input id="np-exclude" type="text" maxlength="400" placeholder="${language()==='en'?'tuna, tomato':'تونة، طماطم'}"></label><fieldset><legend>${tr('restrictions')}</legend><div class="gr">${Object.entries(ALLERGENS).map(([key,names])=>`<label><input name="np-allergen" type="checkbox" value="${key}"> ${e(names[language()==='en'?1:0])}</label>`).join('')}</div></fieldset><p class="note">${tr('warning')}</p><p class="note">${tr('cost')}</p><button id="np-generate" type="button" class="go">${tr('generate')}</button><p id="np-status" role="status" aria-live="polite"></p></div><div id="np-result"></div>`;
+ planner.innerHTML=`<details class="card planner-more"><summary>${language()==='en'?'More options: goal, time, allergies, a full week':'خيارات متقدمة: الهدف، الوقت، الحساسية، أسبوع كامل'}</summary><h2>${tr('planner')}</h2><p>${tr('plannerIntro')}</p><p id="np-target-note" class="note">${tr('noTarget')}</p><div class="grid"><label>${tr('kcal')}<input id="np-kcal" type="number" min="1200" max="6000" step="1" required></label><label>${tr('p')}<input id="np-protein" type="number" min="0" max="1000"></label><label>${tr('c')}<input id="np-carbs" type="number" min="0" max="1000"></label><label>${tr('f')}<input id="np-fat" type="number" min="0" max="1000"></label><label>${tr('meals')}<select id="np-meals"><option>3</option><option selected>4</option><option>5</option></select></label><label>${tr('days')}<select id="np-days"><option value="1">${tr('day')}</option><option value="7">${tr('week')}</option></select></label><label>${tr('goal')}<select id="np-goal"><option value="all">${tr('all')}</option><option value="cut">${tr('cut')}</option><option value="bulk">${tr('bulk')}</option></select></label><label>${tr('minutes')}<input id="np-minutes" type="number" value="15" min="10" max="120"></label></div><label>${tr('exclude')}<input id="np-exclude" type="text" maxlength="400" placeholder="${language()==='en'?'tuna, tomato':'تونة، طماطم'}"></label><fieldset><legend>${tr('restrictions')}</legend><div class="gr">${Object.entries(ALLERGENS).map(([key,names])=>`<label><input name="np-allergen" type="checkbox" value="${key}"> ${e(names[language()==='en'?1:0])}</label>`).join('')}</div></fieldset><p class="note">${tr('warning')}</p><p class="note">${tr('cost')}</p><button id="np-generate" type="button" class="go">${tr('generate')}</button><p id="np-status" role="status" aria-live="polite"></p></details><div id="np-result"></div>`;
  for(const saved of previous){const input=saved.id?planner.querySelector('#'+saved.id):planner.querySelector(`[name="${saved.name}"][value="${saved.value}"]`);if(input){input.value=saved.value;if(input.type==='checkbox')input.checked=saved.checked;}}
  updateTargets();renderPlan();
 }
@@ -204,27 +210,32 @@ function renderPlan(){
 function preferences(){
  return {goal:planner.querySelector('#np-goal').value,maxMinutes:+planner.querySelector('#np-minutes').value,excluded:planner.querySelector('#np-exclude').value,allergens:[...planner.querySelectorAll('[name=np-allergen]:checked')].map(x=>x.value)};
 }
+// «خطة يوم»: a full day of meals from the target, then «أضف اليوم كله» or «غيّر الكل»; the planner's options sit below, folded
 function renderSuggestedMeals(){
- const box=document.querySelector('#mealbox'),target=globalThis.Mdaar?.getTarget?.();
+ const box=document.querySelector('#mealbox'),target=globalThis.Mdaar?.getTarget?.(),en=language()==='en';
  if(!target){
   suggestedPlan=null;suggestedSignature='';globalThis.MdaarNutrition.suggestedPlan=null;
-  box.innerHTML=`<div class="card"><p class="msg">${language()==='en'?'Calculate your needs in the calculator to enable quick meal suggestions.':'احسب احتياجك من الحاسبة لتفعيل اقتراحات الوجبات السريعة.'}</p><button class="mini" type="button" data-suggested-calc>${language()==='en'?'Calculate my needs':'احسب احتياجي'}</button></div>`;return;
+  box.innerHTML=`<div class="card"><p class="msg">${en?'Calculate your daily target first, then a full day of meals appears here.':'احسب سعراتك أول، وتطلع لك هنا وجبات يوم كامل على قدّ هدفك.'}</p><button class="go" type="button" data-suggested-calc>${en?'Calculate my target':'احسب سعراتي'}</button></div>`;return;
  }
  try{
   const constraints=preferences(),signature=JSON.stringify({target,constraints});
   if(!suggestedPlan || suggestedSignature!==signature){
    suggestedPlan=createPlan(recipes,ingredients,{target,meals:4,days:1,...constraints});suggestedSignature=signature;
   }
-  const categories=language()==='en'?['Breakfast','Lunch','Dinner','Snack']:['فطور','غداء','عشاء','سناك'];
-  box.innerHTML=`<h2>${language()==='en'?`Quick suggestions from ${recipes.length} meals`:`اقتراحات سريعة من ${recipes.length} وجبة`}</h2><p class="note">${language()==='en'?'Based on your calculator and the goal, time and exclusions above. Swaps explore available meals before repeating.':'حسب الحاسبة وتصفية الهدف والوقت والاستبعادات أعلاه. التبديل يستعرض البدائل المناسبة قبل تكرارها.'}</p><div class="grid">${suggestedPlan.days[0].meals.map((meal,m)=>{
+  const categories=en?['Breakfast','Lunch','Dinner','Snack']:['فطور','غداء','عشاء','سناك'],day=suggestedPlan.days[0],total=day.totals;
+  box.innerHTML=`<div class="card meal-day"><div class="meal-day-head"><div><h2>${en?'Meals for your day':'وجبات يومك'}</h2><p class="recipe-line">${en?`${whole(total.kcal)} of ${whole(target.kcal)} kcal · ${whole(total.p)} of ${whole(target.p)} g protein`:`${whole(total.kcal)} من ${whole(target.kcal)} سعرة · ${whole(total.p)} من ${whole(target.p)} جم بروتين`}</p></div><div class="gr"><button class="mini" type="button" data-add-all>${en?'Add the whole day to my log':'أضف اليوم كله لدفتري'}</button><button class="mini g" type="button" data-swap-all>${en?'Swap all':'غيّر الكل'}</button></div></div><p id="suggested-status" class="note" role="status" aria-live="polite"></p></div><div class="grid meal-grid">${day.meals.map((meal,m)=>{
    const recipe=byId[meal.recipeId];
-   return `<article class="card" data-suggested-meal="${m}" data-recipe-id="${recipe.id}" style="text-align:start"><div class="grp" style="margin-top:0"><span>${categories[m]}</span><b>${decimal(meal.nutrition.kcal)} ${tr('calorieUnit')}</b></div><h3>${e(textName(recipe))}</h3><p>${macros(meal.nutrition)}</p><details><summary>${tr('details')}</summary>${servingDetails(recipe,meal.servings)}<ol>${(language()==='en'?recipe.stepsEn:recipe.steps).map(step=>`<li>${e(step)}</li>`).join('')}</ol></details><div class="gr" style="margin-top:12px"><button class="mini" type="button" data-ad="${meal.category}">${tr('add')}</button><button class="mini g" type="button" data-ch="${meal.category}">${tr('swap')}</button></div></article>`;
-  }).join('')}</div><p>${macros(suggestedPlan.days[0].totals)}</p><p class="note">${tr('difference')}: ${decimal(suggestedPlan.days[0].totals.kcal-target.kcal)} ${tr('calorieUnit')}${['p','c','f'].filter(k=>target[k]!=null).map(k=>` · ${k.toUpperCase()} ${decimal(suggestedPlan.days[0].totals[k]-target[k])} ${tr('gram')}`).join('')}</p><p id="suggested-status" role="status" aria-live="polite"></p>`;
+   return `<article class="card meal-card" data-suggested-meal="${m}" data-recipe-id="${recipe.id}"><span class="meal-kind">${categories[m]}</span><h3>${e(textName(recipe))}</h3><p class="recipe-line">${recipeLine(meal.nutrition)}</p><div class="gr"><button class="mini" type="button" data-ad="${meal.category}">${tr('add')}</button><button class="mini g" type="button" data-ch="${meal.category}">${tr('swap')}</button></div><details class="recipe-detail"><summary>${tr('details')}</summary>${servingDetails(recipe,meal.servings)}<ol>${(language()==='en'?recipe.stepsEn:recipe.steps).map(step=>`<li>${e(step)}</li>`).join('')}</ol></details></article>`;
+  }).join('')}</div>`;
   globalThis.MdaarNutrition.suggestedPlan=suggestedPlan;
  }catch{
   suggestedPlan=null;suggestedSignature='';globalThis.MdaarNutrition.suggestedPlan=null;
   box.innerHTML=`<div class="card"><p role="status">${tr('planError')}</p></div>`;
  }
+}
+function addPlanMeal(meal){
+ const recipe=byId[meal.recipeId],n=meal.nutrition;
+ return globalThis.Mdaar.addCustom(textName(recipe),language()==='en'?'portion':'حصة',[n.kcal,n.p,n.c,n.f],1,meal.category,`${meal.servings} × ${textName(recipe)} · ${recipe.ingredients.map(part=>textName(ingredients[part.id])+': '+decimal(part.grams*meal.servings)+' '+tr('gram')).join('، ')} · USDA SR28`);
 }
 async function init(){
  const recTab=document.querySelector('#t-rec'),mealTab=document.querySelector('#t-meals');if(!recTab||!mealTab)return;
@@ -232,21 +243,35 @@ async function init(){
  try{
   const [a,b]=await Promise.all([fetch('/data/nutrition-usda-sr28.json'),fetch('/data/recipes-calculated.json')]);if(!a.ok||!b.ok)throw Error('Data unavailable');
   ingredients=(await a.json()).ingredients;recipes=(await b.json()).recipes;byId=Object.fromEntries(recipes.map(r=>[r.id,r]));
-  planner=document.createElement('section');planner.id='nutrition-planner';mealTab.prepend(planner);
+  planner=document.createElement('section');planner.id='nutrition-planner';mealTab.append(planner);
   globalThis.MdaarNutrition={currentPlan:null,suggestedPlan:null,recipes,ingredients,renderSuggestedMeals,searchRecipes:query=>filterRecipes(recipes,ingredients,{query}),addRecipeToDiary,createPlan:(o)=>createPlan(recipes,ingredients,o)};
-  renderLibraryShell();renderPlannerShell();renderSuggestedMeals();
+  library.removeAttribute('role');renderLibraryShell();renderPlannerShell();renderSuggestedMeals();
   globalThis.Mdaar.refresh();
   document.querySelector('#mealbox').addEventListener('click',event=>{
    if(event.target.closest('[data-suggested-calc]')){globalThis.Mdaar.show('calc');document.querySelector('#age')?.focus();return;}
-   const button=event.target.closest('[data-ch],[data-ad]');if(!button||!suggestedPlan)return;
+   if(!suggestedPlan)return;
+   const status=()=>document.querySelector('#suggested-status'),en=language()==='en';
+   // Swap every meal; a meal with no other match keeps its place
+   if(event.target.closest('[data-swap-all]')){
+    let plan=suggestedPlan,changed=0;
+    plan.days[0].meals.forEach((_,m)=>{try{plan=swapMeal(plan,0,m,recipes,ingredients);changed++;}catch{}});
+    if(!changed){notice(status(),tr('swapError'));return;}
+    suggestedPlan=plan;renderSuggestedMeals();document.querySelector('#mealbox [data-swap-all]')?.focus({preventScroll:true});return;
+   }
+   if(event.target.closest('[data-add-all]')){
+    const button=event.target.closest('[data-add-all]'),meals=suggestedPlan.days[0].meals;
+    for(const meal of meals){if(addPlanMeal(meal)===false){notice(status(),tr('storageError'));return;}}
+    button.disabled=true;button.textContent=en?'Added ✓':'انضافت ✓';
+    notice(status(),en?`${meals.length} meals added to today’s log.`:`انضافت ${meals.length} وجبات لدفتر اليوم.`);
+    globalThis.Mdaar.announce(en?'The whole day was added to your log':'انضاف اليوم كله لدفترك');return;
+   }
+   const button=event.target.closest('[data-ch],[data-ad]');if(!button)return;
    const category=button.dataset.ch||button.dataset.ad,m=suggestedPlan.days[0].meals.findIndex(meal=>meal.category===category);
    if(button.hasAttribute('data-ch')){
     try{suggestedPlan=swapMeal(suggestedPlan,0,m,recipes,ingredients);renderSuggestedMeals();document.querySelector(`#mealbox [data-ch="${category}"]`)?.focus({preventScroll:true});}
-    catch{notice(document.querySelector('#suggested-status'),tr('swapError'));}
+    catch{notice(status(),tr('swapError'));}
    }else{
-    const meal=suggestedPlan.days[0].meals[m],recipe=byId[meal.recipeId],n=meal.nutrition;
-    const saved=globalThis.Mdaar.addCustom(textName(recipe),language()==='en'?'portion':'حصة',[n.kcal,n.p,n.c,n.f],1,meal.category,`${meal.servings} × ${textName(recipe)} · ${recipe.ingredients.map(part=>textName(ingredients[part.id])+': '+decimal(part.grams*meal.servings)+' '+tr('gram')).join('، ')} · USDA SR28`);
-    if(saved===false)notice(document.querySelector('#suggested-status'),tr('storageError'));else button.textContent=tr('added');
+    if(addPlanMeal(suggestedPlan.days[0].meals[m])===false)notice(status(),tr('storageError'));else button.textContent=tr('added');
    }
   });
   library.addEventListener('input',event=>{
@@ -254,7 +279,8 @@ async function init(){
     const input=event.target,article=input.closest('[data-recipe-id]');const recipe=recipeVersion(article.dataset.recipeId);
     const servings=+input.value;
     if(!Number.isFinite(servings)||servings<0.25||servings>4){input.setCustomValidity(language()==='en'?'Choose 0.25–4 servings':'اختر من ربع حصة إلى 4 حصص');return;}
-    input.setCustomValidity('');article.querySelector('[data-nr-totals]').innerHTML=nutritionFacts(calculateNutrition(recipe,ingredients,servings));article.querySelector('[data-nr-ingredients]').innerHTML=servingDetails(recipe,servings);
+    const scaled=calculateNutrition(recipe,ingredients,servings);
+    input.setCustomValidity('');article.querySelector('[data-nr-totals]').innerHTML=nutritionFacts(scaled);article.querySelector('[data-nr-line]').textContent=recipeLine(scaled);article.querySelector('[data-nr-ingredients]').innerHTML=servingDetails(recipe,servings);
    }else if(event.target.closest('.card') && ['nr-query','nr-goal','nr-category','nr-max-kcal','nr-min-protein','nr-favorites'].includes(event.target.id)){page=0;renderRecipes();}
   });
   library.addEventListener('change',event=>{
@@ -264,7 +290,8 @@ async function init(){
    const version=substituteIngredients(byId[id],replacements,ingredients);replacementsByRecipe.set(id,replacements);
    const scale=Number(article.querySelector('[data-nr-scale]').value);
    if(!Number.isFinite(scale)||scale<0.25||scale>4)return;
-   article.querySelector('[data-nr-totals]').innerHTML=nutritionFacts(calculateNutrition(version,ingredients,scale));
+   const scaled=calculateNutrition(version,ingredients,scale);
+   article.querySelector('[data-nr-totals]').innerHTML=nutritionFacts(scaled);article.querySelector('[data-nr-line]').textContent=recipeLine(scaled);
    article.querySelector('[data-nr-ingredients]').innerHTML=servingDetails(version,scale);
    article.querySelector('[data-nr-allergens]').textContent=tr('allergens')+': '+(version.allergens.map(a=>ALLERGENS[a]?.[language()==='en'?1:0]||a).join('، ')||tr('none'));
    article.querySelector('[data-nr-modified]').textContent=version.modified?(language()==='en'?'Modified ingredients; nutrition and allergens recalculated. Adjust preparation to the substitute.':'مكونات معدلة؛ أُعيد حساب المغذيات والحساسية. عدّل التحضير ليلائم البديل.'):'';
@@ -275,7 +302,7 @@ async function init(){
    const article=button.closest('[data-recipe-id]');if(!article)return;const recipe=recipeVersion(article.dataset.recipeId);
    if(button.hasAttribute('data-nr-favorite')){
     const favs=loadFavorites();const set=new Set(favs);set.has(recipe.id)?set.delete(recipe.id):set.add(recipe.id);
-    try{if(globalThis.Mdaar.save('mdaar_recipe_favorites',[...set])===false)throw Error('Storage failed');if(JSON.stringify(loadFavorites())!==JSON.stringify([...set]))throw Error('Storage failed');button.setAttribute('aria-pressed',set.has(recipe.id));button.textContent=set.has(recipe.id)?tr('saved'):tr('favorite');if(library.querySelector('#nr-favorites').checked)renderRecipes();}catch{notice(article.querySelector('[data-nr-status]'),tr('favoritesError'));}
+    try{if(globalThis.Mdaar.save('mdaar_recipe_favorites',[...set])===false)throw Error('Storage failed');if(JSON.stringify(loadFavorites())!==JSON.stringify([...set]))throw Error('Storage failed');button.setAttribute('aria-pressed',set.has(recipe.id));button.setAttribute('aria-label',set.has(recipe.id)?tr('saved'):tr('favorite'));button.querySelector('span').textContent=set.has(recipe.id)?'★':'☆';if(library.querySelector('#nr-favorites').checked)renderRecipes();}catch{notice(article.querySelector('[data-nr-status]'),tr('favoritesError'));}
    }
    if(button.hasAttribute('data-nr-add')){
     const input=article.querySelector('[data-nr-scale]');if(!input.checkValidity())return input.reportValidity();

@@ -242,29 +242,8 @@ async function mountTraining() {
   player.addEventListener('close',()=>{player.replaceChildren();playerReturn?.focus?.({preventScroll:true});playerReturn=null;});
   player.addEventListener('click',event=>{if(event.target===player||event.target.closest('[data-player-close]'))closePlayer();});
 
-  // The progress tab keeps its tables; its English comes from this list
-  const originalText=new WeakMap();
-  const translations={
-    'أرقامك، في سياقها':'Your numbers, in context','متوسط السعرات':'Average calories','متوسط البروتين':'Average protein','جلسات مكتملة':'Completed sessions','آخر وزن مسجل':'Latest weight',
-    'اتجاه الوزن':'Weight trend','جدول الوزن القابل للقراءة':'Accessible weight table','التاريخ':'Date','الوزن':'Weight',
-    'الغذاء خلال الأسبوع':'This week’s food log','الأيام غير المسجلة تظهر —، ولا تُحسب صفراً':'Missing days show — and are not counted as zero',
-    'اليوم':'Date','السعرات':'Calories','البروتين، جم':'Protein, g','تاريخ أداء التمرين':'Exercise history','الحركة':'Exercise',
-    'المجموعات':'Sets','أعلى كجم':'Maximum kg','التكرارات / ثوانٍ':'Repetitions / seconds','الحجم، كجم×تكرار':'Volume, kg × reps','محيط الخصر':'Waist measurements','الخصر، سم':'Waist, cm','حفظ القياس':'Save measurement',
-    'لا توجد قياسات بعد.':'No measurements yet.','لا توجد مجموعات مسجلة لهذه الحركة.':'No logged sets for this exercise.',
-    'سجّل وزنين على الأقل لرسم الاتجاه.':'Log at least two weights to show a trend.',
-    'قِس في ظروف متشابهة. القياس للمتابعة الشخصية ولا يقدم تقييماً طبياً.':'Measure under similar conditions. These measurements track personal progress, not medical status.',
-  };
-  for(const ex of Object.values(data.exercises))translations[ex.name]=ex.en;
-  function applyLanguage() {
-    const en=english(),walker=document.createTreeWalker(progress,NodeFilter.SHOW_TEXT);let node;
-    while((node=walker.nextNode())) {
-      if(['SCRIPT','STYLE'].includes(node.parentElement?.tagName))continue;
-      const original=originalText.get(node)??node.nodeValue;originalText.set(node,original);
-      const clean=original.trim(),translated=translations[clean];
-      node.nodeValue=en&&translated?original.replace(clean,translated):original;
-    }
-  }
-  window.addEventListener('mdaar:language',()=>{render();applyLanguage();});
+  // Both screens are drawn in the current language, so switching language redraws them
+  window.addEventListener('mdaar:language',()=>{render();renderProgress();});
   const dateName=date=>new Intl.DateTimeFormat(english()?'en-GB':'ar-u-nu-latn-ca-gregory',{weekday:'long',day:'numeric',month:'long'}).format(new Date(`${date}T12:00:00`));
 
   function render(direction='') {
@@ -284,12 +263,13 @@ async function mountTraining() {
   function planBar() {
     const days=trainingDays(data.programs[state.program]),today=dayKey();
     return `<div class="wk-plan">
+      ${programSwitch()}
       <div class="wk-days" role="group" aria-label="${L('اختر تمرينك','Choose your workout')}">${days.map(({day,index})=>{
         const done=dayLogs(today,state.program,index).length>0,locked=state.active&&state.active.dayIndex!==index;
         return `<button type="button" data-wk-day="${index}" aria-pressed="${index===selectedDay}" ${locked?'aria-disabled="true"':''}><b>${escape(short(day))}</b><small>${done?L('مسجّل اليوم','Logged today'):L(countAr(day.exercises.length,words.exercises),countEn(day.exercises.length,'exercise'))}</small></button>`;}).join('')}</div>
     </div>`;
   }
-  // Rarely changed, so it sits at the end of the page
+  // 4 or 5 training days a week, above the days it decides
   function programSwitch() {
     if(state.active)return '';
     return `<div class="wk-program-row"><span>${L('البرنامج','Programme')}</span><div class="wk-programs" role="group" aria-label="${L('البرنامج','Programme')}">${['4','5'].map(p=>`<button type="button" data-wk-program="${p}" aria-pressed="${state.program===p}">${L(`${p} أيام`,`${p} days`)}</button>`).join('')}</div></div>`;
@@ -307,7 +287,6 @@ async function mountTraining() {
         <button type="button" class="wk-btn wk-btn-main wk-go" data-wk-go>${live||started?L('كمّل التمرين','Continue workout'):L('ابدأ التمرين','Start workout')}</button>
         <ol class="wk-lineup">${day.exercises.map((id,i)=>item(id,i)).join('')}</ol>
       </section>
-      ${programSwitch()}
       <details class="wk-guide"><summary>${L('قبل تبدأ: التسخين والوزن المناسب','Before you start: warm-up and load')}</summary>
         <p>${L('سخّن 5 دقائق مشي سريع أو دراجة خفيفة، حرّك كتوفك، وبعدها مجموعة أو ثنتين خفيفة قبل أول تمرين ثقيل. مجموعات التسخين ما تنسجل.','Warm up for 5 minutes of brisk walking or light cycling, move your shoulders, then do one or two light sets before the first heavy exercise. Warm-up sets are not logged.')}</p>
         <p>${L('كل تمرين 3 مجموعات: الأولى 12 تكرار، والثانية 10، والثالثة 8. اختر وزن تكمل فيه العدد بحركة نظيفة ويبقى عندك تكرار إلى 3. إذا كملت العدد في كل المجموعات، زد الوزن أقل زيادة ممكنة المرة الجاية.','Each exercise has 3 sets: 12 reps, then 10, then 8. Pick a weight you can lift for that many clean reps with 1 to 3 left in you. When you reach the number on every set, add the smallest step next time.')}</p>
@@ -445,7 +424,23 @@ async function mountTraining() {
     window.scrollTo({top:0});
     host.querySelector('.wk-stage h2')?.focus({preventScroll:true});
   }
-  function startRest(seconds) { if(bridge.save(REST_KEY,Date.now()+seconds*1000)===true){restWasRunning=true;tick();} }
+  // iPhones cannot vibrate from a web page, so the end of rest also plays a short two-note chime.
+  // Browsers allow sound only after a tap; logging a set is that tap.
+  let audio=null;
+  function unlockSound() {
+    try{const Context=window.AudioContext||window.webkitAudioContext;if(!Context)return;audio??=new Context();if(audio.state==='suspended')audio.resume();}catch{audio=null;}
+  }
+  function chime() {
+    if(!audio||audio.state!=='running')return;
+    const now=audio.currentTime;
+    for(const [pitch,at] of [[880,0],[1175,.2]]){
+      const tone=audio.createOscillator(),level=audio.createGain();
+      tone.type='sine';tone.frequency.value=pitch;
+      level.gain.setValueAtTime(.0001,now+at);level.gain.exponentialRampToValueAtTime(.3,now+at+.02);level.gain.exponentialRampToValueAtTime(.0001,now+at+.45);
+      tone.connect(level).connect(audio.destination);tone.start(now+at);tone.stop(now+at+.5);
+    }
+  }
+  function startRest(seconds) { unlockSound(); if(bridge.save(REST_KEY,Date.now()+seconds*1000)===true){restWasRunning=true;tick();} }
   function logSet(row) {
     const id=row.dataset.wkRow,index=Number(row.dataset.set),ex=data.exercises[id],timed=Boolean(ex.seconds),today=dayKey();
     const same=x=>x.date===today&&x.program===state.program&&x.dayIndex===selectedDay&&x.exercise===id&&x.setIndex===index;
@@ -504,42 +499,80 @@ async function mountTraining() {
       bar.style.setProperty('--wk-under',box&&getComputedStyle(nav).position==='fixed'&&box.top>innerHeight/2?`${innerHeight-box.top}px`:'0px');
       bar.hidden=host.hidden;bar.classList.remove('is-over');time.textContent=clock(left);restWasRunning=true;
     } else if(restWasRunning) {
-      restWasRunning=false;navigator.vibrate?.([180,90,180]);
+      restWasRunning=false;navigator.vibrate?.([180,90,180]);chime();
       bar.hidden=host.hidden;bar.classList.add('is-over');time.textContent=L('خلصت الراحة','Rest is over');
       bridge.announce(L('خلصت الراحة، يلا المجموعة الجاية.','Rest is over. Next set.'));
       setTimeout(()=>{if(!restWasRunning){bar.hidden=true;bar.classList.remove('is-over');}},4000);
     } else if(!bar.classList.contains('is-over')||host.hidden) bar.hidden=true;
   }
+  // Progress: three numbers on top, the weight line inside the weight card, then the details.
+  // The weight card itself is static in index.html and run by app.js; this fills only the three boxes around it.
+  let strengthPick=null;
+  const shortDate=date=>new Intl.DateTimeFormat(english()?'en-GB':'ar-u-nu-latn-ca-gregory',{weekday:'short',day:'numeric',month:'short'}).format(new Date(`${date}T12:00:00`));
   function renderProgress() {
-    const today=dayKey(),summary=diarySummary(bridge.getDiary(),today),week=adherence(data,state,today);
+    const today=dayKey(),summary=diarySummary(bridge.getDiary(),today),week=adherence(data,state,today),target=bridge.getTarget?.();
     const weights=(bridge.getWeights()||[]).filter(x=>x&&validDay(x.d)&&Number.isFinite(x.w)&&x.w>=30&&x.w<=300).sort((a,b)=>a.d.localeCompare(b.d));
-    const latest=weights.at(-1),first=weights[0],change=latest&&first&&weights.length>1?latest.w-first.w:null;
-    progress.innerHTML=`<div class="head"><p class="eyebrow">YOUR PROGRESS</p><h2>أرقامك، في سياقها</h2><p>ملخص آخر 7 أيام حتى ${today}. سجلك خاص بهذا المتصفح ولا تتم مزامنته سحابياً.</p></div><div class="grid progress-metrics"><div class="card"><span>متوسط السعرات</span><strong class="progress-number">${summary.averageKcal===null?'—':Math.round(summary.averageKcal)}</strong><small>من ${summary.loggedDays} أيام مسجلة / 7، وليست تقديراً للأيام المفقودة</small></div><div class="card"><span>متوسط البروتين</span><strong class="progress-number">${summary.averageProtein===null?'—':Math.round(summary.averageProtein)+' جم'}</strong><small>من الأيام التي سُجّل فيها طعام فقط</small></div><div class="card"><span>جلسات مكتملة</span><strong class="progress-number">${week.completed} / ${week.scheduled}</strong><small>${week.partial} جلسات جزئية · تكتمل الجلسة بتسجيل جميع مجموعاتها في يومها المجدول. غياب السجل لا يثبت عدم التمرين.</small></div><div class="card"><span>آخر وزن مسجل</span><strong class="progress-number">${latest?latest.w+' كجم':'—'}</strong><small>${change===null?'سجّل وزنين لرؤية التغير':`${change>0?'+':''}${Math.round(change*10)/10} كجم من ${escape(first.d)} إلى ${escape(latest.d)}`}</small></div></div>
-      <div class="card"><h3>اتجاه الوزن</h3>${weightChart(weights)}<details><summary>جدول الوزن القابل للقراءة</summary>${weights.length?`<div class="table-scroll"><table><caption>قيم الوزن المسجلة، كجم</caption><thead><tr><th scope="col">التاريخ</th><th scope="col">الوزن</th></tr></thead><tbody>${weights.slice(-30).map(x=>`<tr><th scope="row">${escape(x.d)}</th><td>${x.w}</td></tr>`).join('')}</tbody></table></div>`:'<p>لا يوجد وزن مسجل. استخدم تبويب الوزن لإضافة قياس.</p>'}</details><p class="note">التغير اليومي يتأثر بالسوائل والتوقيت. لا تعدّل السعرات تلقائياً بناءً على وزن منفرد.</p></div>
-      <div class="card"><h3>الغذاء خلال الأسبوع</h3><div class="table-scroll"><table><caption>الأيام غير المسجلة تظهر —، ولا تُحسب صفراً</caption><thead><tr><th scope="col">اليوم</th><th scope="col">السعرات</th><th scope="col">البروتين، جم</th></tr></thead><tbody>${summary.rows.map(x=>`<tr><th scope="row">${x.date}</th><td>${x.logged?Math.round(x.kcal):'—'}</td><td>${x.logged?Math.round(x.protein):'—'}</td></tr>`).join('')}</tbody></table></div></div>
-      <div class="card"><h3>تاريخ أداء التمرين</h3><label>الحركة<select id="progress-exercise">${Object.values(data.exercises).map(ex=>`<option value="${ex.id}">${escape(ex.name)} · ${escape(ex.en)}</option>`).join('')}</select></label><div id="progress-strength"></div><p class="note">الحجم = مجموع (الوزن × التكرارات)، ولا يُقارن بين أجهزة أو حركات مختلفة. البلانك يُسجل بالمدة. لا نحسب أقصى تكرار واحد أو نوصي بزيادات آلية.</p></div>
-      <div class="card"><h3>محيط الخصر</h3><form id="measurement-form" class="training-controls"><label>التاريخ<input name="date" type="date" value="${today}" max="${today}" required></label><label>الخصر، سم<input name="waist" type="text" inputmode="decimal" required placeholder="مثال: 80"></label><button class="mini" type="submit">حفظ القياس</button><span id="measurement-status" role="status"></span></form><p class="note">قِس في ظروف متشابهة. القياس للمتابعة الشخصية ولا يقدم تقييماً طبياً.</p><ul>${state.measurements.slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,12).map(x=>`<li>${x.date}: ${x.waist} سم</li>`).join('')||'<li>لا توجد قياسات بعد.</li>'}</ul></div>`;
-    renderStrength();applyLanguage();
+    const latest=weights.at(-1),first=weights[0],change=latest&&weights.length>1?Math.round((latest.w-first.w)*10)/10:null;
+    const signed=v=>`${v>0?'+':v<0?'−':''}${Math.abs(v)}`;
+    const fill=(id,html)=>{const box=document.getElementById(id);if(box)box.innerHTML=html;};
+    const days=summary.loggedDays;
+    fill('progress-summary',`<div class="progress-big">
+      <div class="big-card"><span>${L('وزنك','Weight')}</span><strong>${latest?latest.w:'—'}<small>${L('كجم','kg')}</small></strong><p>${change===null?L('سجّل وزنك كل أسبوع ويطلع الفرق هنا','Log weekly to see the change'):L(`${signed(change)} كجم من أول قياس`,`${signed(change)} kg since your first entry`)}</p></div>
+      <div class="big-card"><span>${L('تمارين الأسبوع','Workouts this week')}</span><strong>${week.completed}<small>/ ${week.scheduled}</small></strong><p>${week.partial?L(`كاملة، و${week.partial} ناقصة`,`complete, ${week.partial} partial`):L('جلسات كاملة آخر 7 أيام','complete sessions, last 7 days')}</p></div>
+      <div class="big-card"><span>${L('معدل أكلك','Average intake')}</span><strong>${summary.averageKcal===null?'—':Math.round(summary.averageKcal).toLocaleString('en')}<small>${L('سعرة','kcal')}</small></strong><p>${days?L(`من ${countAr(days,['يوم واحد مسجّل','يومين مسجّلين','أيام مسجلة','يوم مسجّل'])}${target?` · هدفك ${Math.round(target.kcal).toLocaleString('en')}`:''}`,`over ${countEn(days,'logged day')}${target?` · target ${Math.round(target.kcal).toLocaleString('en')}`:''}`):L('سجّل أكلك بالدفتر ويطلع معدلك هنا','Log food to see your average')}</p></div>
+    </div>`);
+    fill('progress-weight-chart',weightChart(weights));
+    // The lifts list shows only exercises with logged sets, opening on the last one trained
+    const logged=Object.values(data.exercises).filter(ex=>state.logs.some(x=>x.exercise===ex.id));
+    if(!logged.some(ex=>ex.id===strengthPick))strengthPick=state.logs.reduce((last,x)=>!last||x.date>last.date||(x.date===last.date&&(x.at||0)>=(last.at||0))?x:last,null)?.exercise??null;
+    const waist=state.measurements.slice().sort((a,b)=>b.date.localeCompare(a.date));
+    fill('progress-more',`
+      <div class="card strength-card"><div class="hd"><h3>${L('أوزانك بالتمارين','Your lifts')}</h3></div>${logged.length?`<label class="f">${L('التمرين','Exercise')}<select id="progress-exercise">${logged.map(ex=>`<option value="${ex.id}"${ex.id===strengthPick?' selected':''}>${escape(english()?ex.en:ex.name)}</option>`).join('')}</select></label><div id="progress-strength"></div>`:`<p class="msg">${L('أول ما تسجّل مجموعاتك بالتمارين، تطلع أوزانك هنا وتشوف تطورك.','Once you log sets in Training, your lifts show here.')}</p>`}</div>
+      <div class="card waist-card"><div class="hd"><h3>${L('محيط الخصر','Waist')}</h3><span class="unit">${waist[0]?L(`آخر قياس ${waist[0].waist} سم`,`Latest ${waist[0].waist} cm`):''}</span></div>
+        <form id="measurement-form" class="sr weight-entry"><input name="waist" type="text" inputmode="decimal" required placeholder="${L('محيط خصرك بالسم','Waist in cm')}" aria-label="${L('محيط الخصر بالسم','Waist in cm')}"><input name="date" type="hidden" value="${today}"><button class="mini" type="submit">${L('سجّل','Log')}</button></form>
+        <p id="measurement-status" class="note" role="status"></p>
+        ${waist.length?`<details class="weight-history"><summary>${L('كل القياسات','All entries')}</summary><ul class="plain-list">${waist.slice(0,24).map(x=>`<li><span>${shortDate(x.date)}</span><b>${x.waist} ${L('سم','cm')}</b></li>`).join('')}</ul></details>`:''}
+      </div>
+      <details class="card food-week"><summary>${L('أكلك آخر 7 أيام','Your food, last 7 days')}</summary><div class="table-scroll"><table><thead><tr><th scope="col">${L('اليوم','Day')}</th><th scope="col">${L('السعرات','Calories')}</th><th scope="col">${L('البروتين، جم','Protein, g')}</th></tr></thead><tbody>${summary.rows.map(x=>`<tr><th scope="row">${shortDate(x.date)}</th><td>${x.logged?Math.round(x.kcal).toLocaleString('en'):'—'}</td><td>${x.logged?Math.round(x.protein):'—'}</td></tr>`).join('')}</tbody></table></div></details>
+      <details class="card how-we-count"><summary>${L('كيف نحسب؟','How we calculate')}</summary><ul>
+        <li>${L('معدل الأكل من الأيام اللي سجلت فيها بس، والأيام الفاضية ما تنحسب صفر.','Average intake uses logged days only; empty days are not counted as zero.')}</li>
+        <li>${L('التمرين ينحسب كامل لما تسجّل كل مجموعاته بيومه. لو ما سجلت، ما يعني إنك ما تمرنت.','A workout counts as complete when every set is logged on its day. A missing log does not mean you skipped it.')}</li>
+        <li>${L('الوزن يتغير من يوم ليوم بالماء والأكل والتوقيت. شوف الاتجاه على كم أسبوع، ولا تغيّر سعراتك على قياس واحد.','Weight moves day to day with water, food and timing. Watch the trend over weeks and don’t change your calories on one reading.')}</li>
+        <li>${L('أعلى وزن ومجموع التكرارات يتقارنون للحركة نفسها بس، مو بين أجهزة أو حركات مختلفة. البلانك بالثواني.','Top weight and total reps compare the same movement only, not different machines or movements. Planks count seconds.')}</li>
+        <li>${L('قِس خصرك بنفس الظروف كل مرة. هذي متابعة شخصية، مو تقييم طبي.','Measure your waist under the same conditions each time. This is personal tracking, not a medical assessment.')}</li>
+        <li>${L('بياناتك محفوظة بهذا المتصفح بس وما تتزامن مع أجهزة ثانية. احفظ نسخة من الإعدادات.','Your data stays in this browser and does not sync. Save a copy from Settings.')}</li>
+      </ul></details>`);
+    renderStrength();
   }
   function weightChart(weights) {
-    const list=weights.slice(-30);if(list.length<2)return '<p class="msg">سجّل وزنين على الأقل لرسم الاتجاه.</p>';
+    const list=weights.slice(-30);if(!list.length)return '';
+    if(list.length<2)return `<p class="msg">${L('سجّل وزنين على الأقل ويطلع لك الخط.','Log two weights to draw the line.')}</p>`;
     const lo=Math.floor(Math.min(...list.map(x=>x.w))-1),hi=Math.ceil(Math.max(...list.map(x=>x.w))+1);
     const minDate=list[0].d,maxDate=list.at(-1).d,span=Math.max(1,dayDistance(minDate,maxDate));
     const points=list.map(x=>[58+dayDistance(minDate,x.d)/span*470,180-(x.w-lo)/(hi-lo)*145]);
-    return `<svg class="progress-chart" viewBox="0 0 580 225" role="img" aria-label="اتجاه الوزن من ${escape(minDate)} إلى ${escape(maxDate)}، المحور الرأسي من ${lo} إلى ${hi} كجم، البيانات متاحة في الجدول"><path d="M58 30v150h470" stroke="#8e8067" fill="none"/><text x="48" y="38" text-anchor="end" fill="currentColor">${hi}</text><text x="48" y="182" text-anchor="end" fill="currentColor">${lo}</text><text x="58" y="210" text-anchor="start" fill="currentColor">${minDate}</text><text x="528" y="210" text-anchor="end" fill="currentColor">${maxDate}</text><polyline fill="none" stroke="#e0c89e" stroke-width="3" points="${points.map(p=>p.join(',')).join(' ')}"/>${points.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="4" fill="#e0c89e"/>`).join('')}</svg>`;
+    const axisDate=date=>new Intl.DateTimeFormat(english()?'en-GB':'ar-u-nu-latn-ca-gregory',{day:'numeric',month:'short'}).format(new Date(`${date}T12:00:00`));
+    // Time runs left to right in both languages; direction:ltr keeps the labels anchored where they are drawn
+    return `<svg class="progress-chart" viewBox="0 0 580 225" direction="ltr" role="img" aria-label="${escape(L(`خط الوزن من ${minDate} إلى ${maxDate}، من ${lo} إلى ${hi} كجم. الأرقام في «كل القياسات».`,`Weight from ${minDate} to ${maxDate}, ${lo} to ${hi} kg. Values are under “All entries”.`))}"><path d="M58 30v150h470" stroke="#8e8067" fill="none"/><text x="48" y="38" text-anchor="end" fill="currentColor">${hi}</text><text x="48" y="182" text-anchor="end" fill="currentColor">${lo}</text><text x="58" y="210" text-anchor="start" fill="currentColor">${axisDate(minDate)}</text><text x="528" y="210" text-anchor="end" fill="currentColor">${axisDate(maxDate)}</text><polyline fill="none" stroke="#e0c89e" stroke-width="3" points="${points.map(p=>p.join(',')).join(' ')}"/>${points.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="4" fill="#e0c89e"/>`).join('')}</svg>`;
   }
   function renderStrength() {
     const select=progress.querySelector('#progress-exercise'),out=progress.querySelector('#progress-strength');if(!select||!out)return;
-    const history=exerciseHistory(state.logs,select.value);
-    out.innerHTML=history.length?`<div class="table-scroll"><table><caption>الأداء المسجل لكل حركة؛ البدائل تعرض باسمها</caption><thead><tr><th scope="col">اليوم</th><th scope="col">الحركة</th><th scope="col">المجموعات</th><th scope="col">أعلى كجم</th><th scope="col">التكرارات / ثوانٍ</th><th scope="col">الحجم، كجم×تكرار</th></tr></thead><tbody>${history.slice(-15).map(x=>`<tr><th scope="row">${x.date}</th><td>${escape(x.variant)}</td><td>${x.sets}</td><td>${x.maxWeight}</td><td>${x.seconds?x.seconds+' ث':x.reps}</td><td>${Math.round(x.volume)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="msg">لا توجد مجموعات مسجلة لهذه الحركة.</p>';
-    applyLanguage();
+    strengthPick=select.value;
+    const ex=data.exercises[select.value],history=exerciseHistory(state.logs,select.value),mixed=new Set(history.map(x=>x.variant)).size>1;
+    out.innerHTML=history.length?`<div class="table-scroll"><table><thead><tr><th scope="col">${L('اليوم','Day')}</th><th scope="col">${L('أعلى وزن، كجم','Top weight, kg')}</th><th scope="col">${ex.seconds?L('مجموع الثواني','Total seconds'):L('مجموع التكرارات','Total reps')}</th></tr></thead><tbody>${history.slice(-12).reverse().map(x=>`<tr><th scope="row">${shortDate(x.date)}${mixed?`<small>${escape(x.variant)}</small>`:''}</th><td>${x.maxWeight}</td><td>${ex.seconds?x.seconds:x.reps}</td></tr>`).join('')}</tbody></table></div>`:'';
+  }
+  // Home's «ابدأ التمرين»: the running workout, or the suggested day started now, opened at its first exercise with sets left
+  function startToday() {
+    closeStale();
+    if(state.active)selectedDay=state.active.dayIndex;
+    else{selectedDay=suggestedDay(data,state);if(!save({...(pendingDraft||state),active:{date:dayKey(),program:state.program,dayIndex:selectedDay,start:Date.now()}})){mode='list';view='today';render();return;}}
+    open(firstOpen(),false);
   }
   function setProgram(program) {
     if(!['4','5'].includes(program)||state.active)return;
     if(program!==state.program&&!save({...(pendingDraft||state),program}))return;
     selectedDay=suggestedDay(data,state);current=firstOpen();mode='list';finished=null;view='today';render();renderProgress();
   }
-  window.MdaarTraining={setProgram};
+  window.MdaarTraining={setProgram,startToday};
   host.addEventListener('click',event=>{
     const target=event.target.closest('button');if(!target)return;
     if(target.dataset.trainingRetry!==undefined){retryPending();return;}
@@ -590,9 +623,9 @@ async function mountTraining() {
   progress.addEventListener('submit',event=>{
     if(event.target.id!=='measurement-form')return;event.preventDefault();
     const form=event.target,values=Object.fromEntries(new FormData(form)),waist=n(values.waist);
-    if(!validDay(values.date)||values.date>dayKey()||!Number.isFinite(waist)||waist<30||waist>250){progress.querySelector('#measurement-status').textContent='أدخل تاريخاً صالحاً وقياساً من 30 إلى 250 سم.';return;}
+    if(!validDay(values.date)||values.date>dayKey()||!Number.isFinite(waist)||waist<30||waist>250){progress.querySelector('#measurement-status').textContent=L('اكتب محيط خصرك بالسم، رقم من 30 إلى 250.','Enter your waist in cm, between 30 and 250.');return;}
     const base=pendingDraft||state,draft={...base,measurements:[...base.measurements.filter(x=>x.date!==values.date),{date:values.date,waist}]};
-    if(save(draft)){renderProgress();progress.querySelector('#measurement-status').textContent='حُفظ القياس.';}
+    if(save(draft)){renderProgress();progress.querySelector('#measurement-status').textContent=L('انحفظ القياس ✓','Saved ✓');}
     else storageFailure(progress.querySelector('#measurement-status'));
   });
   window.addEventListener('mdaar:change',event=>{

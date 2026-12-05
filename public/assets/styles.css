@@ -332,8 +332,7 @@ div.wk-hero{cursor:default}
 .wk-note-last{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 14px}
 .wk-last-sets{display:inline-flex;gap:16px}
 .wk-last-sets bdi{color:#ddd6c7;font-variant-numeric:tabular-nums;white-space:nowrap}
-.wk-program-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:26px;padding-block:8px;padding-inline:16px 8px;border:1px solid #e2c5891f;border-radius:16px;font-size:.86rem;color:#cfc8ba}
-.wk-program-row+.wk-guide{margin-top:12px}
+.wk-program-row{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:.86rem;color:#cfc8ba}
 
 /* The book's clip plays here, over the page */
 .wk-player{--wk-soft:#a7a196;position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:16px;border:0;background:transparent;color:var(--text);overflow:auto}
@@ -383,3 +382,138 @@ div.wk-hero{cursor:default}
 .wk-best li bdi{color:#9f998d;font-size:.78rem}.wk-best b{color:var(--gold);direction:ltr}.wk-best small{grid-column:1/-1;color:#8f897d;font-size:.72rem}
 
 @media(max-width:420px){.wk-row{grid-template-columns:minmax(0,1fr) 72px 58px 44px;gap:6px;padding-inline:10px}.wk-set{gap:7px}.wk-top h1{font-size:1.6rem}.wk-item{grid-template-columns:14px 52px minmax(0,1fr) auto;gap:10px;padding-inline:10px}.wk-thumb{width:52px}.wk-prev{min-width:80px}}
+
+
+/* ===== Four tabs and calmer screens: «يومك», the food sub-tabs, progress cards, settings ===== */
+.sr-only{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.mdaar-experience #settings-open{margin-inline-start:auto;background:#171512;border:1px solid var(--line);border-radius:11px;min-width:44px;min-height:42px;padding:8px;display:inline-grid;place-items:center;color:var(--text);box-shadow:none}
+.mdaar-experience #settings-open svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round}
+.mdaar-experience #settings-open[aria-current=page]{color:var(--gold);border-color:#e2c58960}
+.mdaar-experience #settings-open+#language-toggle{margin-inline-start:0}
+.mdaar-experience .tab>h1{font-size:clamp(1.55rem,4.6vw,2.05rem);line-height:1.4;margin:0 0 14px;letter-spacing:0}
+.mdaar-experience .go.g{background:transparent;color:var(--gold);border:1px solid #e2c58955;box-shadow:none}
+.link-button{background:none;border:0;padding:0;color:var(--gold);font:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+
+/* «يومك» */
+.today-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:16px}
+.mdaar-experience .today-head h1{margin:0}
+.today-date{margin:0;color:var(--muted);font-size:.86rem}
+.today-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);grid-template-areas:"food train" "food weight";gap:18px;align-items:start}
+.today-grid .food-card{grid-area:food}.today-grid .training-card{grid-area:train}.today-grid .weight-today{grid-area:weight}
+.today-card{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:20px 20px 22px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.today-card-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:2px}
+.mdaar-experience .today-card-head h2{font-size:.92rem;margin:0;color:var(--muted);font-weight:600;letter-spacing:0}
+.today-tag{font-size:.72rem;color:var(--muted);border:1px solid var(--line);border-radius:99px;padding:1px 10px;white-space:nowrap}
+.today-big{font-size:1.4rem;font-weight:800;margin:0;line-height:1.55;color:var(--text)}
+.today-big small{font-size:.8rem;color:var(--muted);font-weight:500}
+.today-sub{margin:0;color:var(--muted);font-size:.88rem;line-height:1.7}
+.today-sub b{color:var(--text)}
+.mdaar-experience .today-card .go{margin-top:12px}
+.food-ring{--p:0%;width:172px;aspect-ratio:1;border-radius:50%;margin:6px auto 2px;display:grid;place-items:center;background:conic-gradient(var(--gold) var(--p),#ffffff12 0);position:relative}
+.food-ring::before{content:"";position:absolute;inset:11px;border-radius:50%;background:var(--panel)}
+.food-ring>div{position:relative;text-align:center;display:flex;flex-direction:column;line-height:1.35}
+.food-ring strong{font-size:2.15rem;font-weight:800;color:var(--text);font-variant-numeric:tabular-nums}
+.food-ring small{font-size:.78rem;color:var(--muted)}
+.food-ring.is-over{background:conic-gradient(#d69a6c 0 100%)}
+.food-left{text-align:center;margin:2px 0 10px;color:var(--muted);font-size:.92rem}
+.food-left b{color:var(--gold);font-size:1.1rem}
+.macro-bars{display:grid;gap:10px}
+.macro-bar{display:grid;grid-template-columns:auto 1fr;align-items:baseline;gap:3px 10px;font-size:.84rem}
+.macro-bar span{color:var(--muted)}
+.macro-bar b{justify-self:end;font-weight:700;font-variant-numeric:tabular-nums}
+.macro-bar b small{color:var(--muted);font-weight:400}
+.macro-bar i{grid-column:1/-1;height:6px;border-radius:99px;background:#ffffff12;position:relative;overflow:hidden}
+.macro-bar i::after{content:"";position:absolute;inset-block:0;inset-inline-start:0;width:var(--w,0%);background:var(--gold);border-radius:inherit}
+.macro-bar.is-sets{margin-top:8px}
+.today-hint{margin:12px 0 0;padding:10px 12px;border-radius:12px;background:#e2c5890f;border:1px solid #e2c58926;font-size:.84rem;line-height:1.7;color:var(--text)}
+.weight-today.is-due{border-color:#e2c58945}
+.mdaar-experience .sr.weight-entry{grid-template-columns:minmax(0,1fr) auto;margin:10px 0 0}
+.mdaar-experience .sr.weight-entry .mini{min-width:84px}
+.today-note{margin:20px auto 0;max-width:46ch;text-align:center;color:var(--muted);font-size:.74rem}
+
+/* Food: one tab, three sub-tabs */
+.subnav{display:flex;gap:4px;padding:4px;border:1px solid var(--line);border-radius:14px;margin:0 0 16px;width:max-content;max-width:100%;overflow-x:auto;background:#ffffff05}
+.subnav button{background:none;border:0;border-radius:10px;padding:8px 16px;min-height:42px;color:var(--muted);font:inherit;font-size:.9rem;font-weight:600;cursor:pointer;white-space:nowrap}
+.subnav button:hover{color:var(--text)}
+.subnav button[aria-current=page]{background:var(--gold);color:#1a1815}
+.diary-actions{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0 2px}
+.mdaar-experience .diary-actions .go{flex:1 1 220px;margin:0}
+.mdaar-experience .diary-actions .mini{min-height:52px;flex:0 1 auto}
+.add-panel{margin-top:14px;padding-top:16px;border-top:1px solid var(--line)}
+.more-ways{margin-top:14px}
+.more-ways>summary{color:var(--gold)}
+.recipe-search-panel{display:grid;gap:10px}
+.recipe-search input{width:100%;min-height:48px}
+.recipe-filters>summary,.nutrition-source-details>summary{min-height:40px;display:flex;align-items:center}
+.recipe-filter-grid{margin-top:10px}
+.recipe-filter-grid .check{display:flex;align-items:center;gap:8px;align-self:end;min-height:44px}
+.recipe-search-panel #nr-count{margin:0}
+.recipe-line{margin:2px 0 0;color:var(--muted);font-size:.86rem;line-height:1.7}
+.recipe-actions{display:flex;gap:8px;margin-top:12px}
+.mdaar-experience .recipe-actions .recipe-add{flex:1;margin:0}
+.mdaar-experience .recipe-actions .recipe-favorite{min-width:48px;min-height:44px;font-size:1.15rem;line-height:1;color:var(--gold);padding:0 12px}
+.recipe-grid .recipe-detail{margin-top:6px}
+.recipe-servings{display:flex;align-items:center;gap:10px;margin:10px 0}
+.recipe-servings input{width:92px}
+.nutrition-source-details{margin-top:18px}
+.meal-day{margin-bottom:16px}
+.meal-day-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.mdaar-experience .meal-day-head h2{margin:0;font-size:1.15rem}
+.meal-day-head .gr{margin:0}
+.meal-day #suggested-status{margin:8px 0 0}
+.meal-day #suggested-status:empty{display:none}
+.mdaar-experience .meal-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.meal-card{text-align:start;display:flex;flex-direction:column;gap:4px}
+.meal-kind{color:var(--gold);font-size:.8rem;font-weight:700}
+.mdaar-experience .meal-card h3{margin:0;font-size:1.02rem;line-height:1.6}
+.meal-card .gr{margin:8px 0 0}
+.planner-more{margin-top:18px}
+.planner-more>summary{min-height:44px;display:flex;align-items:center}
+
+/* Progress */
+.progress-big{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:16px}
+.big-card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px 18px}
+.big-card>span{display:block;color:var(--muted);font-size:.82rem}
+.big-card strong{display:flex;align-items:baseline;gap:6px;font-size:1.95rem;font-weight:800;line-height:1.45;font-variant-numeric:tabular-nums;color:var(--text)}
+.big-card strong small{font-size:.8rem;font-weight:500;color:var(--muted)}
+.big-card p{margin:2px 0 0;font-size:.78rem;color:var(--muted);line-height:1.6}
+#t-progress>.card,#progress-more>.card{margin-bottom:16px}
+#weight-due.due{color:var(--gold)}
+#wsum:empty{display:none}
+.mdaar-experience .progress-chart{display:block;width:100%;height:auto;max-height:230px;margin-top:8px;font-size:15px;color:var(--muted);direction:ltr}
+.weight-history{margin-top:10px}
+.plain-list{list-style:none;padding:0;margin:8px 0 0}
+.plain-list li{display:flex;justify-content:space-between;gap:12px;padding:8px 2px;border-bottom:1px solid #ffffff0a}
+.strength-card label.f{display:grid;gap:6px;margin-bottom:10px}
+.strength-card th small{display:block;color:var(--muted);font-weight:400;font-size:.72rem}
+#measurement-status:empty{display:none}
+.how-we-count ul{margin:10px 0 0;padding-inline-start:20px;color:var(--muted);font-size:.86rem;line-height:1.8;display:grid;gap:6px}
+
+/* Settings */
+.mdaar-experience .settings-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.goal-kcal{margin:4px 0 0;color:var(--muted)}
+.goal-kcal b{font-size:2rem;font-weight:800;color:var(--text);font-variant-numeric:tabular-nums}
+.goal-macros{color:var(--muted);margin:0 0 12px}
+.mdaar-experience .calc-done{margin-top:16px}
+#import-status:empty{display:none}
+
+@media(max-width:800px){
+ .today-grid{grid-template-columns:1fr;grid-template-areas:"food" "train" "weight";gap:14px}
+ .mdaar-experience .nav{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .mdaar-experience .nav button{font-size:.7rem;gap:4px}
+}
+@media(max-width:600px){
+ .mdaar-experience .wrap{padding-bottom:108px}
+ .mdaar-experience .nav{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+ .mdaar-experience .nav button{min-height:52px;font-size:.68rem}
+ .mdaar-experience .nav button svg{width:20px;height:20px}
+ .mdaar-experience #settings-open{min-width:40px;min-height:38px;padding:7px}
+ .progress-big{grid-template-columns:1fr 1fr;gap:10px}
+ .progress-big .big-card:first-child{grid-column:1/-1}
+ .big-card{padding:14px 15px}
+ .big-card strong{font-size:1.6rem}
+ .mdaar-experience .meal-grid{grid-template-columns:1fr}
+ .subnav{width:100%}
+ .subnav button{flex:1;padding-inline:10px}
+}
+.mdaar-experience .recipe-grid .recipe-visual{aspect-ratio:2.4}
