@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {validateSet,programmeDay,dayDistance,validDay,diarySummary,exerciseHistory,adherence,cleanState} from '../public/assets/training.mjs';
+import {validateSet,programmeDay,dayDistance,validDay,diarySummary,exerciseHistory,adherence,cleanState,suggestedDay,previousSets,workoutTotals,countAr} from '../public/assets/training.mjs';
 const data=JSON.parse(await readFile(new URL('../public/data/training-programs.json',import.meta.url)));
 test('programs transcribe actual visible source pages without stale hidden layer exercises',()=>{
  assert.equal(data.programs['4'].days.filter(x=>!x.rest).length,4);
@@ -17,8 +17,12 @@ test('programs transcribe actual visible source pages without stale hidden layer
 test('set validation accepts Arabic numerals, zero load and timed sets',()=>{
  assert.deepEqual(validateSet({weight:'٢٠٫٥',reps:'١٢',rir:'٢'}),{weight:20.5,reps:12,rir:2,seconds:0});
  assert.deepEqual(validateSet({weight:0,seconds:45,rir:3},true),{weight:0,reps:0,rir:3,seconds:45});
- for(const changes of [{weight:-1},{weight:'Infinity'},{weight:''},{reps:0},{reps:1.5},{rir:''},{rir:11}])assert.throws(()=>validateSet({weight:20,reps:10,rir:2,...changes}),RangeError);
+ for(const changes of [{weight:-1},{weight:'Infinity'},{weight:''},{reps:0},{reps:1.5},{rir:'x'},{rir:11}])assert.throws(()=>validateSet({weight:20,reps:10,rir:2,...changes}),RangeError);
  assert.throws(()=>validateSet({weight:0,rir:2,seconds:601},true),RangeError);
+});
+test('the logger needs only weight and reps; RIR stays optional',()=>{
+ assert.deepEqual(validateSet({weight:'40',reps:'10'}),{weight:40,reps:10,rir:null,seconds:0});
+ assert.deepEqual(validateSet({weight:0,seconds:'60',rir:''},true),{weight:0,reps:0,rir:null,seconds:60});
 });
 test('calendar scheduling uses real day intervals across months',()=>{
  assert.equal(programmeDay('2026-10-20','2026-10-27'),0);
@@ -49,6 +53,37 @@ test('adherence distinguishes no logs, partial and full prescribed sessions',()=
 test('untrusted persisted logs and measurements are validated without mutating originals',()=>{
  const raw={program:'5',startDate:'<script>',logs:[base,{...base,reps:-1},{...base,date:'2026-02-30'},{...base,exercise:'xss'}],measurements:[{date:'2026-10-20',waist:80},{date:'bad',waist:90}]};
  const state=cleanState(raw,data,'2026-10-20');assert.equal(state.startDate,'2026-10-20');assert.equal(state.logs.length,1);assert.equal(state.measurements.length,1);assert.equal(raw.logs.length,4);
+});
+test('the next workout follows the last one, skipping rest days, and stays on today once started',()=>{
+ const state=cleanState({program:'4'},data,'2026-10-20');
+ assert.equal(suggestedDay(data,state,'2026-10-20'),0);
+ state.logs=[{...base,dayIndex:1,date:'2026-10-19'}];
+ assert.equal(suggestedDay(data,state,'2026-10-20'),3,'after lower A comes upper B, past the rest day');
+ state.logs=[{...base,dayIndex:4,date:'2026-10-19'}];
+ assert.equal(suggestedDay(data,state,'2026-10-21'),0,'after the last day the week starts again');
+ state.logs=[{...base,dayIndex:1,date:'2026-10-20'}];
+ assert.equal(suggestedDay(data,state,'2026-10-20'),1,'a day with sets logged today stays open');
+ state.active={date:'2026-10-20',program:'4',dayIndex:3,start:1};
+ assert.equal(suggestedDay(data,state,'2026-10-20'),3);
+});
+test('last time shows the latest earlier workout of the same movement only',()=>{
+ const logs=[{...base,date:'2026-10-13',weight:30},{...base,date:'2026-10-16',weight:35},{...base,date:'2026-10-16',setIndex:1,weight:37.5,reps:8},{...base,date:'2026-10-16',variant:'Bench Press',weight:50},{...base,date:'2026-10-20',weight:40}];
+ const before=previousSets(logs,'chest-press','Chest Press','2026-10-20');
+ assert.equal(before[0].weight,35);assert.equal(before[1].weight,37.5);assert.equal(before[2],undefined);
+ assert.equal(previousSets(logs,'chest-press','Bench Press','2026-10-20')[0].weight,50);
+ assert.deepEqual(previousSets(logs,'shrug','Shrug','2026-10-20'),[]);
+});
+test('stored workouts, the running workout and movement choices are checked when loaded',()=>{
+ const raw={sessions:[{date:'2026-10-20',program:'4',dayIndex:0,start:1000,end:61000},{date:'2026-10-20',program:'4',dayIndex:2,start:1,end:2},{date:'2026-10-20',program:'4',dayIndex:0,start:5,end:1}],active:{date:'2026-10-21',program:'5',dayIndex:3,start:1},choice:{'chest-press':'Bench Press',shrug:'<img>',['__proto__']:'x'}};
+ const state=cleanState(raw,data,'2026-10-21');
+ assert.equal(state.sessions.length,1,'rest days and backwards times are dropped');
+ assert.equal(state.active,null,'a rest day cannot be a running workout');
+ assert.deepEqual(state.choice,{'chest-press':'Bench Press'});
+ assert.deepEqual(workoutTotals([base,{...base,setIndex:1}],state.sessions),{minutes:1,sets:2,volume:800});
+});
+test('Arabic counts use the right noun form',()=>{
+ const sets=['مجموعة واحدة','مجموعتين','مجموعات','مجموعة'];
+ assert.deepEqual([1,2,3,10,11,24,103].map(x=>countAr(x,sets)),['مجموعة واحدة','مجموعتين','3 مجموعات','10 مجموعات','11 مجموعة','24 مجموعة','103 مجموعات']);
 });
 test('all exercise images match exact original visible source cards and native dimensions',async()=>{
  const {createHash}=await import('node:crypto');

@@ -35,7 +35,7 @@ document.addEventListener('click',event=>{
  const jump=event.target.closest('[data-ex-jump]');
  if(jump){M.show(jump.dataset.exJump);return;}
  const program=event.target.closest('[data-ex-program]');
- if(program){M.show('training');const select=$('training-program');if(select){select.value=program.dataset.exProgram;select.dispatchEvent(new Event('change',{bubbles:true}));}}
+ if(program){M.show('training');window.MdaarTraining?.setProgram(program.dataset.exProgram);}
 });
 window.addEventListener('mdaar:change',renderOverview);
 window.addEventListener('mdaar:language',language);
