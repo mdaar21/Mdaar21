@@ -1,6 +1,7 @@
 const esc=t=>String(t??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 import {serviceOrigin,askRemote,clearRemoteSession} from "./remote-service.mjs";
 import {normalizeNumber,parseNumber,calculateTarget,safeDiary,safeWeights,safeTarget,finiteNutrient} from "./core.mjs";
+import {hasDish,openDish,validParts} from "./dishes.mjs";
 
 const remoteOrigin=serviceOrigin();
 const serviceAvailable=Boolean(remoteOrigin)||document.querySelector('meta[name="mdaar-hosting"]')?.content!=="static";
@@ -150,23 +151,26 @@ const CM={};Object.keys(CATS).forEach(k=>CATS[k].split(",").forEach(n=>CM[n]=k))
 const st=u=>u==="جم"||u==="مل"?10:["صحن","كوب","رغيف"].includes(u)?.5:1;
 const QT=(q,u)=>{const m=u.match(/^(\d+)\s+(.*)$/);return m?(Math.round(q*m[1]*10)/10)+" "+m[2]:nq(q)+" "+u};
 const MAC=(p,c,f)=>`<span class="mc"><i style="background:#e0c89e"></i>بروتين ${r1(p)} جم</span><span class="mc"><i style="background:#b7c9a0"></i>كارب ${r1(c)} جم</span><span class="mc"><i style="background:#d6a38a"></i>دهون ${r1(f)} جم</span>`;
-// One line per food: name, portion, calories, add. The day's totals carry the macros.
-const row=(n,u,k,p,c,f,at)=>`<div class="fr"><div class="fi"><b>${esc(n)}</b><span>${esc(u)}</span></div><div class="fk"><strong>${fmt(k)}</strong><small>سعرة</small></div><button class="add" ${at} aria-label="أضف">+</button></div>`;
-function addCustom(n,u,b,q,m,cm){if(typeof n!=="string"||!Array.isArray(b)||b.length!==4||!b.every(finiteNutrient)||!Number.isFinite(q)||q<0.001||q>10000||b.some(v=>!finiteNutrient(v*q)))throw new RangeError("قيم الطعام غير صالحة");today().push({n:n,u:u,q:q,m:MEALS.includes(m)?m:"سناك",cm:cm,b:b,k:b[0]*q,p:b[1]*q,c:b[2]*q,f:b[3]*q});return sv("mdaar_d",diary)}
+// One line per food: name, portion, its protein/carbs/fat, calories and add. Dishes also get «الجرامات».
+const macLine=(p,c,f)=>`<small class="row-mac">${tt(`بروتين ${fmt(p)} · كارب ${fmt(c)} · دهون ${fmt(f)} جم`,`Protein ${fmt(p)} · Carbs ${fmt(c)} · Fat ${fmt(f)} g`)}</small>`;
+const SCALE='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M8 20h8M5 7h14M5 7l-3 6a3 3 0 0 0 6 0L5 7Zm14 0-3 6a3 3 0 0 0 6 0l-3-6Z"/></svg>';
+const gramsBtn=n=>`<button class="grams" type="button" data-grams="${esc(n)}">${SCALE}${tt("حدد الجرامات","Set grams")}</button>`;
+const row=(n,u,k,p,c,f,at,extra="")=>`<div class="fr"><div class="fi"><b>${esc(n)}</b><span>${esc(u)}</span>${macLine(p,c,f)}${extra}</div><div class="fk"><strong>${fmt(k)}</strong><small>سعرة</small></div><button class="add" ${at} aria-label="أضف">+</button></div>`;
+function addCustom(n,u,b,q,m,cm,extra){if(typeof n!=="string"||!Array.isArray(b)||b.length!==4||!b.every(finiteNutrient)||!Number.isFinite(q)||q<0.001||q>10000||b.some(v=>!finiteNutrient(v*q)))throw new RangeError("قيم الطعام غير صالحة");const e={n:n,u:u,q:q,m:MEALS.includes(m)?m:"سناك",cm:cm,b:b,k:b[0]*q,p:b[1]*q,c:b[2]*q,f:b[3]*q};if(validParts(extra?.g))e.g=extra.g;today().push(e);return sv("mdaar_d",diary)}
 function addItem(n,q,m){const x=FM[n];return addCustom(n,x.u,[x.k,x.p,x.c,x.f],q,m)}
 let fcat="recent",recentList=[];
 // What you logged before, newest first, so a usual meal is one tap away
 function recentFoods(){const seen=new Set(),out=[],days=Object.keys(diary).sort().reverse();
 for(const d of days)for(const x of (diary[d]||[]).slice().reverse()){const key=x.n+"|"+(x.cm||x.u);if(seen.has(key))continue;seen.add(key);out.push(x);if(out.length>=15)return out}return out}
 function fr(){const s=$("q").value.trim();let h="";
-if(fcat==="recent"&&!s){recentList=recentFoods();h=recentList.map((x,i)=>row(x.n,x.cm||QT(x.q,x.u),x.k,x.p,x.c,x.f,'data-rc="'+i+'"')).join("")||`<div class="msg">${tt("أول ما تسجّل أكلاتك تطلع هنا، وتضيفها مرة ثانية بضغطة. ابحث فوق أو اختر «الكل».","Foods you log appear here so you can add them again in one tap. Search above or choose All.")}</div>`}
+if(fcat==="recent"&&!s){recentList=recentFoods();h=recentList.map((x,i)=>row(x.n,x.cm||QT(x.q,x.u),x.k,x.p,x.c,x.f,'data-rc="'+i+'"',hasDish(x.n)?gramsBtn(x.n):"")).join("")||`<div class="msg">${tt("أول ما تسجّل أكلاتك تطلع هنا، وتضيفها مرة ثانية بضغطة. ابحث فوق أو اختر «الكل».","Foods you log appear here so you can add them again in one tap. Search above or choose All.")}</div>`}
 else if(fcat==="المفضلة")h=fav.map((x,i)=>[x,i]).filter(([x])=>!s||x.n.includes(s)).map(([x,i])=>favRow(x,i)).join("")||'<div class="msg">ما عندك مفضلة للحين. احفظ أي أكلة بضغطة ⭐.</div>';else if(fcat==="وصفات"){
  const catalogue=window.MdaarNutrition,list=catalogue?.searchRecipes(s)||[];
  const en=document.documentElement.lang==="en",name=x=>en?x.nameEn:x.name;
  h=catalogue?list.slice(0,30).map(x=>row(name(x),en?`One serving · ${x.minutes} min assembly`:`حصة واحدة · ${x.minutes} دقيقة تجميع`,x.nutrition.kcal,x.nutrition.p,x.nutrition.c,x.nutrition.f,'data-nutrition-recipe="'+x.id+'"')).join(""):'<p role="status">جار تحميل الوصفات…</p>';
  if(catalogue){if(!list.length)h=`<p class="msg">${en?'No recipes match this search.':'لا وصفات تطابق هذا البحث.'}</p>`;h+='<button class="mini g" type="button" data-open-recipes>'+(en?'Open recipe library':'افتح مكتبة الوصفات')+' · '+catalogue.recipes.length+'</button>';}
 }
-else h=FOODS.filter(x=>(fcat==="all"||fcat==="recent"||CM[x.n]===fcat)&&(ft==="all"||(ft==="g")===GULF.has(x.n))&&(!s||x.n.includes(s))).map(x=>row(x.n,"الحصة: "+x.u,x.k,x.p,x.c,x.f,'data-a="'+x.n+'"')).join("");
+else h=FOODS.filter(x=>(fcat==="all"||fcat==="recent"||CM[x.n]===fcat)&&(ft==="all"||(ft==="g")===GULF.has(x.n))&&(!s||x.n.includes(s))).map(x=>row(x.n,"الحصة: "+x.u,x.k,x.p,x.c,x.f,'data-a="'+x.n+'"',hasDish(x.n)?gramsBtn(x.n):"")).join("");
 $("fres").innerHTML=h||'<div class="msg">ما لقيتها بقائمتنا. اضغط «ابحث مع مدار» وبيجيب لك سعراتها وماكروزها بالجرامات.</div>'}
 $("q").addEventListener("input",fr);
 $("chips").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;fcat=b.dataset.c;document.querySelectorAll("#chips button").forEach(x=>x.classList.toggle("on",x===b));$("orig").hidden=["recent","المفضلة","وصفات"].includes(fcat);fr()});
@@ -175,8 +179,8 @@ $("add-open").addEventListener("click",()=>{const panel=$("add-panel"),open=pane
 function dayBefore(){const d=new Date();d.setDate(d.getDate()-1);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
 $("repeat-yesterday").addEventListener("click",()=>{const y=diary[dayBefore()]||[];if(!y.length||today().length)return;y.forEach(x=>today().push({...x,b:[...x.b]}));if(sv("mdaar_d",diary))announce(tt(`انضاف أكل أمس (${y.length})`,`Added yesterday’s food (${y.length})`));rd()});
 $("orig").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;ft=b.dataset.f;document.querySelectorAll("#orig button").forEach(x=>x.classList.toggle("on",x===b));fr()});
-$("fres").addEventListener("click",e=>{const q=parseNumber($("qty").value),a=e.target.closest("[data-a]"),r=e.target.closest("[data-nutrition-recipe]"),rc=e.target.closest("[data-rc]");
-if(e.target.closest("[data-open-recipes]")){show("rec");return}if(!Number.isFinite(q)||q<=0||q>100){announce("اكتب كمية أكبر من صفر وحتى 100 حصة.");return}if(a)addItem(a.dataset.a,q,$("ml").value);else if(r){window.MdaarNutrition.addRecipeToDiary(r.dataset.nutritionRecipe,q,$("ml").value)}else if(rc){const x=recentList[+rc.dataset.rc];if(!x)return;addCustom(x.n,x.u,x.b,Math.min(10000,x.q*q),$("ml").value,x.cm)}else return;rd()});
+$("fres").addEventListener("click",e=>{const q=parseNumber($("qty").value),a=e.target.closest("[data-a]"),r=e.target.closest("[data-nutrition-recipe]"),rc=e.target.closest("[data-rc]"),g=e.target.closest("[data-grams]");
+if(e.target.closest("[data-open-recipes]")){show("rec");return}if(g){openDish(g.dataset.grams,{meal:$("ml").value});return}if(!Number.isFinite(q)||q<=0||q>100){announce("اكتب كمية أكبر من صفر وحتى 100 حصة.");return}if(a)addItem(a.dataset.a,q,$("ml").value);else if(r){window.MdaarNutrition.addRecipeToDiary(r.dataset.nutritionRecipe,q,$("ml").value)}else if(rc){const x=recentList[+rc.dataset.rc];if(!x)return;addCustom(x.n,x.u,x.b,Math.min(10000,x.q*q),$("ml").value,x.cm,{g:x.g})}else return;rd()});
 function bar(l,v,t,u){const pc=t?Math.min(100,v/t*100):0;return `<p style="margin:10px 0 3px;display:flex;justify-content:space-between;font-weight:600;font-size:.92rem"><span>${l}</span><span>${fmt(v)}${t?" / "+fmt(t):""} ${u}</span></p><div class="bar"><i style="width:${pc}%"></i></div>`}
 function rd(){fr();$("dt").textContent=td();const L=today(),y=diary[dayBefore()]||[];
 $("repeat-yesterday").hidden=!(y.length&&!L.length);$("repeat-yesterday").textContent=tt(`كرر أكل أمس (${y.length})`,`Repeat yesterday (${y.length})`);L.forEach(x=>{if(!x.b)x.b=[x.k/x.q,x.p/x.q,x.c/x.q,x.f/x.q]});
@@ -185,8 +189,8 @@ let h=`<div class="sum"><svg viewBox="0 0 120 120" class="rg" aria-hidden="true"
 h+=bar("بروتين",s.p,T&&T.p,"جم")+bar("كارب",s.c,T&&T.c,"جم")+bar("دهون",s.f,T&&T.f,"جم");if(!T)h+=NEED;
 $("dtot").innerHTML=h;
 $("dl").innerHTML=MEALS.map(m=>{const g=L.map((x,i)=>[x,i]).filter(([x])=>x.m===m);if(!g.length)return"";
-return `<div class="grp"><span>${m}</span><b>${fmt(g.reduce((a,[x])=>a+x.k,0))} سعرة</b></div>`+g.map(([x,i])=>`<div class="fr"><div class="fi"><b>${esc(x.n)}</b><span>${x.cm?(x.q!==1?x.q+"× ":"")+esc(x.cm):esc(QT(x.q,x.u))}</span>${x.u==="جم"?`<label class="gram-control">الوزن بالجرام <input data-gram="${i}" inputmode="decimal" value="${x.q}" aria-label="وزن ${esc(x.n)} بالجرام"></label>`:""}</div><div class="stp"><button data-s="${i}:-1" aria-label="أنقص">−</button><button data-s="${i}:1" aria-label="زد">+</button></div><div class="fk"><strong>${fmt(x.k)}</strong><small>سعرة</small></div><button class="x" data-fv="${i}" aria-label="للمفضلة">☆</button><button class="x" data-r="${i}" aria-label="حذف">✕</button></div>`).join("")}).join("")||'<div class="msg">ما أضفت شيء اليوم. اضغط «أضف أكلة» وابحث عن أكلتك.</div>'}
-$("dl").addEventListener("click",e=>{const r=e.target.closest("[data-r]"),s=e.target.closest("[data-s]"),L=today();
+return `<div class="grp"><span>${m}</span><b>${fmt(g.reduce((a,[x])=>a+x.k,0))} سعرة</b></div>`+g.map(([x,i])=>`<div class="fr"><div class="fi"><b>${esc(x.n)}</b><span>${x.cm?(x.q!==1?x.q+"× ":"")+esc(x.cm):esc(QT(x.q,x.u))}</span>${macLine(x.p,x.c,x.f)}${hasDish(x.n)?`<button class="grams" type="button" data-dg="${i}">${SCALE}${tt("عدّل الجرامات","Edit grams")}</button>`:""}${x.u==="جم"?`<label class="gram-control">الوزن بالجرام <input data-gram="${i}" inputmode="decimal" value="${x.q}" aria-label="وزن ${esc(x.n)} بالجرام"></label>`:""}</div><div class="stp"><button data-s="${i}:-1" aria-label="أنقص">−</button><button data-s="${i}:1" aria-label="زد">+</button></div><div class="fk"><strong>${fmt(x.k)}</strong><small>سعرة</small></div><button class="x" data-fv="${i}" aria-label="للمفضلة">☆</button><button class="x" data-r="${i}" aria-label="حذف">✕</button></div>`).join("")}).join("")||'<div class="msg">ما أضفت شيء اليوم. اضغط «أضف أكلة» وابحث عن أكلتك.</div>'}
+$("dl").addEventListener("click",e=>{const r=e.target.closest("[data-r]"),s=e.target.closest("[data-s]"),dg=e.target.closest("[data-dg]"),L=today();if(dg){const x=L[+dg.dataset.dg];if(x)openDish(x.n,{index:+dg.dataset.dg});return}
 if(r)L.splice(+r.dataset.r,1);else if(s){const[i,d]=s.dataset.s.split(":"),x=L[+i],p=st(x.u);x.q=Math.max(p,Math.round((x.q+d*p)*2)/2);x.k=x.b[0]*x.q;x.p=x.b[1]*x.q;x.c=x.b[2]*x.q;x.f=x.b[3]*x.q}else return;sv("mdaar_d",diary);rd()});
 /* meals */
 function meals(){
