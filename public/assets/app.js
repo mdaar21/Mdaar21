@@ -1,7 +1,8 @@
 const esc=t=>String(t??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 import {serviceOrigin,askRemote,clearRemoteSession} from "./remote-service.mjs";
 import {normalizeNumber,parseNumber,calculateTarget,safeDiary,safeWeights,safeTarget,finiteNutrient} from "./core.mjs";
-import {hasDish,openDish,validParts} from "./dishes.mjs";
+import {hasGrams,openDish,validParts,registerFoods,extraParts,PARTS} from "./dishes.mjs";
+import {search,matches} from "./food-search.mjs";
 
 const remoteOrigin=serviceOrigin();
 const serviceAvailable=Boolean(remoteOrigin)||document.querySelector('meta[name="mdaar-hosting"]')?.content!=="static";
@@ -23,98 +24,206 @@ const o=$("out");o.hidden=false;
 const s=o.querySelector(".spin");s.style.animation="none";void s.getBoundingClientRect();s.style.animation="";
 });
 
-const FOODS=`كبسة دجاج|صحن|650|35|80|20
-كبسة لحم|صحن|720|38|80|28
-مندي دجاج|صحن|700|45|75|22
-جريش|صحن|400|15|55|12
-مرقوق|صحن|450|25|50|15
-هريس|صحن|350|20|45|10
-فول|صحن|250|14|30|8
-شاورما دجاج|ساندويتش|450|28|38|20
-برجر|ساندويتش|540|28|40|30
-بيتزا|شريحة|285|12|36|10
-سمبوسة|حبة|150|5|13|9
-تمر|حبة|23|0.2|6|0
-قهوة عربية|فنجان|5|0|1|0
-شاهي بحليب|كوب|80|3|10|3
-خبز صامولي|حبة|140|5|27|2
-خبز عربي|رغيف|165|5.5|33|0.7
-خبز تميس|قطعة|280|8|55|2
-بيض مسلوق|حبة|78|6|0.6|5
-شوفان جاف|50 جم|190|7|33|3.5
-صدر دجاج مشوي|100 جم|165|31|0|3.6
-سمك مشوي|100 جم|140|25|0|4
-تونة معلبة|علبة|120|26|0|1
-رز أبيض مطبوخ|كوب|205|4|45|0.4
-لبن|كوب|100|6|8|4
-حليب|كوب|120|8|12|5
-زبادي يوناني|170 جم|100|17|6|0.7
-جبنة قريش|100 جم|100|12|3|4
-لبنة|ملعقة كبيرة|30|1|1|2.5
-حمص|3 ملاعق|100|3|9|6
-لوز|حفنة (28 جم)|165|6|6|14
-زبدة فول سوداني|ملعقة كبيرة|95|4|3|8
-موز|حبة|105|1.3|27|0.4
-تفاح|حبة|95|0.5|25|0.3
-سلطة خضار|صحن|50|2|9|0.5
-بطاطس مقلية|حصة وسط|365|4|48|17
-عصير برتقال|كوب|110|2|26|0
-مشروب غازي|علبة|140|0|39|0
-كنافة|قطعة|350|6|45|17
-لقيمات|5 حبات|250|3|38|9
-معمول|حبة|120|2|16|5
-شوربة عدس|صحن|230|14|36|3
-بروتين شيك|سكوب|120|24|3|1.5
-كليجا|حبة|90|1.5|13|4
-باستا مطبوخة|كوب|220|8|43|1.3
-سباغيتي بولونيز|صحن|450|22|55|15
-هوت دوج|حبة|290|10|23|17
-ناغتس دجاج|6 قطع|280|14|18|17
-دجاج مقلي|قطعة|300|20|10|20
-ستيك لحم|150 جم|300|40|0|15
-سلمون مشوي|100 جم|208|20|0|13
-جمبري مسلوق|100 جم|99|24|0.2|0.3
-بطاطس مشوية|حبة وسط|160|4|37|0.2
-بطاطس مهروسة|كوب|210|4|35|7
-بروكلي مسلوق|كوب|55|3.7|11|0.6
-أفوكادو|حبة|320|4|18|30
-جبنة شيدر|شريحة|110|7|0.4|9
-جبنة موزاريلا|30 جم|85|6|1|6.3
-زبدة|ملعقة كبيرة|102|0.1|0|11.5
-زيت زيتون|ملعقة كبيرة|119|0|0|13.5
-عسل|ملعقة كبيرة|64|0.1|17|0
-سكر|ملعقة صغيرة|16|0|4|0
-خبز توست أبيض|شريحة|75|2.5|14|1
-خبز توست أسمر|شريحة|80|4|14|1
-كورن فليكس|كوب|100|2|24|0.1
-جرانولا|كوب|400|10|64|12
-بان كيك|حبة|90|2|11|4
-وافل|حبة|220|6|25|11
-دونات|حبة|250|3|31|13
-كرواسون|حبة|230|5|26|12
-كيك شوكولاتة|شريحة|350|4|50|15
-آيس كريم|كوب|270|5|31|14
-شوكولاتة حليب|قطعة 40 جم|210|3|23|12
-شيبس|كيس صغير|150|2|15|10
-فشار|3 أكواب|95|3|19|1
-عصير تفاح|كوب|115|0.2|28|0.3
-لاتيه|كوب وسط|190|10|18|7
-كابتشينو|كوب|120|6|10|6
-قهوة سوداء|كوب|2|0.3|0|0
-شاي أخضر|كوب|2|0|0|0
-كولا زيرو|علبة|0|0|0|0
-برتقال|حبة|62|1.2|15|0.2
-عنب|كوب|105|1|27|0.2
-بطيخ|كوب|46|1|11.5|0.2
-فراولة|كوب|50|1|12|0.5
-عدس مطبوخ|كوب|230|18|40|0.8
-حمص مسلوق|كوب|270|14.5|45|4
-فاصوليا سوداء|كوب|225|15|41|1
-كينوا مطبوخة|كوب|220|8|39|3.5
-أرز بني مطبوخ|كوب|215|5|45|1.8
-سوشي|8 قطع|300|12|50|5
-ساندويتش دجاج مشوي|حبة|380|30|40|10`.split("\n").map(l=>{const a=l.split("|");return{n:a[0],u:a[1],k:+a[2],p:+a[3],c:+a[4],f:+a[5]}});
-const GULF=new Set('كبسة دجاج,كبسة لحم,مندي دجاج,جريش,مرقوق,هريس,فول,شاورما دجاج,سمبوسة,تمر,قهوة عربية,شاهي بحليب,خبز صامولي,خبز عربي,خبز تميس,لبن,لبنة,حمص,شوربة عدس,كنافة,لقيمات,معمول,كليجا'.split(','));let ft='all';
+const FOODS=`كبسة دجاج|صحن|650|35|80|20|410
+كبسة لحم|صحن|720|38|80|28|430
+مندي دجاج|صحن|700|45|75|22|390
+جريش|صحن|400|15|55|12|335
+مرقوق|صحن|450|25|50|15|380
+هريس|صحن|350|20|45|10|273
+فول|صحن|250|14|30|8|186
+شاورما دجاج|ساندويتش|450|28|38|20|190
+برجر|ساندويتش|540|28|40|30|220
+بيتزا|شريحة|285|12|36|10|107
+سمبوسة|حبة|150|5|13|9|50
+تمر|حبة|23|0.2|6|0|8
+قهوة عربية|فنجان|5|0|1|0|60
+شاهي بحليب|كوب|80|3|10|3|240
+خبز صامولي|حبة|140|5|27|2|52
+خبز عربي|رغيف|165|5.5|33|0.7|60
+خبز تميس|قطعة|280|8|55|2|100
+بيض مسلوق|حبة|78|6|0.6|5|50
+شوفان جاف|50 جم|190|7|33|3.5|50
+صدر دجاج مشوي|100 جم|165|31|0|3.6|100
+سمك مشوي|100 جم|140|25|0|4|100
+تونة معلبة|علبة|120|26|0|1|105
+رز أبيض مطبوخ|كوب|205|4|45|0.4|158
+لبن|كوب|100|6|8|4|245
+حليب|كوب|120|8|12|5|244
+زبادي يوناني|170 جم|100|17|6|0.7|170
+جبنة قريش|100 جم|100|12|3|4|100
+لبنة|ملعقة كبيرة|30|1|1|2.5|15
+حمص|3 ملاعق|100|3|9|6|60
+لوز|حفنة (28 جم)|165|6|6|14|28
+زبدة فول سوداني|ملعقة كبيرة|95|4|3|8|16
+موز|حبة|105|1.3|27|0.4|118
+تفاح|حبة|95|0.5|25|0.3|182
+سلطة خضار|صحن|50|2|9|0.5|250
+بطاطس مقلية|حصة وسط|365|4|48|17|117
+عصير برتقال|كوب|110|2|26|0|248
+مشروب غازي|علبة|140|0|39|0|355
+كنافة|قطعة|350|6|45|17|100
+لقيمات|5 حبات|250|3|38|9|70
+معمول|حبة|120|2|16|5|30
+شوربة عدس|صحن|230|14|36|3|300
+بروتين شيك|سكوب|120|24|3|1.5|32
+كليجا|حبة|90|1.5|13|4|22
+باستا مطبوخة|كوب|220|8|43|1.3|140
+سباغيتي بولونيز|صحن|450|22|55|15|285
+هوت دوج|حبة|290|10|23|17|100
+ناغتس دجاج|6 قطع|280|14|18|17|96
+دجاج مقلي|قطعة|300|20|10|20|120
+ستيك لحم|150 جم|300|40|0|15|150
+سلمون مشوي|100 جم|208|20|0|13|100
+جمبري مسلوق|100 جم|99|24|0.2|0.3|100
+بطاطس مشوية|حبة وسط|160|4|37|0.2|173
+بطاطس مهروسة|كوب|210|4|35|7|210
+بروكلي مسلوق|كوب|55|3.7|11|0.6|156
+أفوكادو|حبة|320|4|18|30|200
+جبنة شيدر|شريحة|110|7|0.4|9|28
+جبنة موزاريلا|30 جم|85|6|1|6.3|30
+زبدة|ملعقة كبيرة|102|0.1|0|11.5|14
+زيت زيتون|ملعقة كبيرة|119|0|0|13.5|14
+عسل|ملعقة كبيرة|64|0.1|17|0|21
+سكر|ملعقة صغيرة|16|0|4|0|4
+خبز توست أبيض|شريحة|75|2.5|14|1|28
+خبز توست أسمر|شريحة|80|4|14|1|32
+كورن فليكس|كوب|100|2|24|0.1|28
+جرانولا|كوب|400|10|64|12|85
+بان كيك|حبة|90|2|11|4|40
+وافل|حبة|220|6|25|11|75
+دونات|حبة|250|3|31|13|60
+كرواسون|حبة|230|5|26|12|57
+كيك شوكولاتة|شريحة|350|4|50|15|95
+آيس كريم|كوب|270|5|31|14|132
+شوكولاتة حليب|قطعة 40 جم|210|3|23|12|40
+شيبس|كيس صغير|150|2|15|10|28
+فشار|3 أكواب|95|3|19|1|24
+عصير تفاح|كوب|115|0.2|28|0.3|248
+لاتيه|كوب وسط|190|10|18|7|350
+كابتشينو|كوب|120|6|10|6|240
+قهوة سوداء|كوب|2|0.3|0|0|240
+شاي أخضر|كوب|2|0|0|0|240
+كولا زيرو|علبة|0|0|0|0|355
+برتقال|حبة|62|1.2|15|0.2|131
+عنب|كوب|105|1|27|0.2|151
+بطيخ|كوب|46|1|11.5|0.2|152
+فراولة|كوب|50|1|12|0.5|152
+عدس مطبوخ|كوب|230|18|40|0.8|198
+حمص مسلوق|كوب|270|14.5|45|4|164
+فاصوليا سوداء|كوب|225|15|41|1|172
+كينوا مطبوخة|كوب|220|8|39|3.5|185
+أرز بني مطبوخ|كوب|215|5|45|1.8|195
+سوشي|8 قطع|300|12|50|5|215
+ساندويتش دجاج مشوي|حبة|380|30|40|10|200
+مطبق لحم|حبة|430|17|38|23|200
+معصوب|صحن|520|9|80|18|300
+شكشوكة|صحن|280|14|12|19|250
+فلافل|5 حبات|330|13|32|18|100
+سليق دجاج|صحن|480|30|55|15|380
+مضغوط دجاج|صحن|680|40|78|22|400
+برياني دجاج|صحن|650|35|75|22|400
+مقلوبة|صحن|600|28|70|22|380
+شيش طاووق|سيخ|180|26|3|7|120
+كباب لحم|سيخ|250|18|3|19|100
+كبدة|صحن|300|30|8|16|200
+صالونة دجاج|صحن|300|25|15|15|300
+ملوخية|صحن|150|6|10|9|250
+بامية|صحن|180|6|15|11|250
+ورق عنب|5 حبات|170|3|22|8|100
+مكرونة بالبشاميل|صحن|550|25|50|27|300
+لازانيا|قطعة|400|22|32|20|250
+مناقيش زعتر|حبة|380|8|45|19|130
+فطيرة جبن|حبة|300|11|33|14|110
+شاورما لحم|ساندويتش|500|28|38|26|200
+فاهيتا دجاج|حبة|450|30|40|18|230
+برجر دجاج|ساندويتش|480|24|45|22|200
+دجاج بروستد|قطعتين|480|34|18|30|200
+ساندويتش جبن|حبة|330|14|30|17|120
+ساندويتش تونة|حبة|380|22|35|16|180
+ساندويتش بيض|حبة|330|15|30|16|150
+شوربة دجاج|صحن|180|14|16|6|300
+شوربة خضار|صحن|120|4|18|3.5|300
+سلطة سيزر|صحن|330|10|14|26|200
+سلطة دجاج|صحن|350|30|12|20|300
+تبولة|صحن|180|3|18|11|200
+فتوش|صحن|200|3|20|12|200
+نودلز سريعة التحضير|كيس|380|8|52|15|85
+بيض مقلي|حبة|90|6.3|0.4|7|46
+عجة بيض|بيضتين|190|13|2|15|120
+نقانق دجاج|حبتين|170|9|4|13|70
+مرتديلا|شريحتين|90|5|2|7|40
+تونة بالزيت|علبة|190|25|0|10|100
+سردين|علبة|190|22|0|11|90
+شرائح ديك رومي|4 شرائح|60|10|2|1.2|56
+لحم مفروم مطبوخ|100 جم|250|26|0|16|100
+خبز بر|رغيف|180|7|35|2|70
+برغل مطبوخ|كوب|151|5.6|34|0.4|182
+كسكس مطبوخ|كوب|176|6|36|0.3|157
+ذرة مسلوقة|كوز|90|3.3|19|1.4|100
+بطاطا حلوة مشوية|حبة|115|2|27|0.2|128
+شوفان مطبوخ بالحليب|صحن|300|13|42|9|300
+زبادي كامل الدسم|علبة (170 جم)|105|6|8|5.5|170
+حليب قليل الدسم|كوب|102|8|12|2.4|244
+حليب لوز|كوب|40|1|2|3|240
+جبنة فيتا|30 جم|80|4.3|1.2|6.4|30
+جبنة مثلثات|قطعة|45|2|1|3.8|17
+حلوم مشوي|شريحتين|170|11|1|13|50
+قشطة|ملعقة كبيرة|50|0.4|0.6|5.2|15
+زيتون|10 حبات|50|0.4|1.5|5|35
+طحينة|ملعقة كبيرة|89|2.6|3.2|8|15
+مايونيز|ملعقة كبيرة|94|0.1|0.1|10.3|14
+جوز|حفنة (28 جم)|185|4.3|3.9|18.5|28
+كاجو|حفنة (28 جم)|157|5.2|8.6|12.4|28
+فستق|حفنة (28 جم)|159|5.7|7.7|12.8|28
+فول سوداني|حفنة (28 جم)|161|7.3|4.6|14|28
+مكسرات مشكلة|حفنة (28 جم)|170|5|6|15|28
+بذور شيا|ملعقة كبيرة|58|2|5|3.7|12
+طماطم|حبة|22|1.1|4.8|0.2|123
+خيار|حبة|24|1|4.4|0.2|160
+جزر|حبة|25|0.6|6|0.1|61
+خس|كوب|5|0.5|1|0.1|36
+سبانخ مطبوخة|كوب|41|5.3|6.8|0.5|180
+فلفل رومي|حبة|30|1|7|0.3|120
+مانجو|حبة|200|2.8|50|1.3|336
+أناناس|كوب|82|0.9|22|0.2|165
+كيوي|حبة|42|0.8|10|0.4|69
+رمان|حبة|234|4.7|53|3.3|282
+خوخ|حبة|59|1.4|14|0.4|150
+مشمش|حبة|17|0.5|3.9|0.1|35
+كمثرى|حبة|101|0.6|27|0.2|178
+تين|حبة|37|0.4|10|0.2|50
+جوافة|حبة|37|1.4|8|0.5|55
+شمام|كوب|54|1.3|13|0.3|160
+توت أزرق|كوب|85|1.1|21|0.5|148
+زبيب|حفنة (30 جم)|90|0.9|24|0.1|30
+كرك|كوب|150|4|22|5|240
+عصير مانجو|كوب|130|1|32|0.5|250
+عصير ليمون بالنعناع|كوب|120|0.3|31|0.1|250
+ماء|كوب|0|0|0|0|250
+مشروب طاقة|علبة|110|0|28|0|250
+اسبريسو|شوت|3|0.1|0.5|0.1|30
+سبانش لاتيه|كوب وسط|300|9|40|11|350
+موكا|كوب وسط|290|10|36|12|350
+ماتشا لاتيه|كوب وسط|200|9|25|7|350
+حليب بالشوكولاتة|كوب|200|8|26|8|250
+بسكويت شاي|3 حبات|130|2|20|5|30
+كوكيز|حبة|150|1.5|20|7|30
+براونيز|قطعة|240|3|30|12|55
+تشيز كيك|شريحة|400|7|32|28|125
+بسبوسة|قطعة|280|4|42|11|80
+أم علي|صحن|450|10|50|23|200
+مهلبية|كوب|200|6|32|5|180
+كريم كراميل|حبة|180|5|28|5|120
+رز بحليب|كوب|230|6|38|6|200
+حلاوة طحينية|قطعة 30 جم|160|4|15|10|30
+جيلي|كوب|80|1.6|19|0|140
+بار بروتين|حبة|210|20|20|7|60
+بار جرانولا|حبة|120|2|18|4.5|28
+مربى|ملعقة كبيرة|56|0.1|14|0|20
+كاتشب|ملعقة كبيرة|17|0.2|4.5|0|17
+شوكولاتة قابلة للدهن|ملعقة كبيرة|100|1|11|6|19
+شوكولاتة داكنة|قطعة 40 جم|240|3|18|17|40`.split("\n").map(l=>{const a=l.split("|");return{n:a[0],u:a[1],k:+a[2],p:+a[3],c:+a[4],f:+a[5],g:+a[6]}});
+const GULF=new Set('كبسة دجاج,كبسة لحم,مندي دجاج,جريش,مرقوق,هريس,فول,شاورما دجاج,سمبوسة,تمر,قهوة عربية,شاهي بحليب,خبز صامولي,خبز عربي,خبز تميس,لبن,لبنة,حمص,شوربة عدس,كنافة,لقيمات,معمول,كليجا,مطبق لحم,معصوب,سليق دجاج,مضغوط دجاج,برياني دجاج,كبدة,صالونة دجاج,كرك'.split(','));let ft='all';
 const FM={};FOODS.forEach(x=>FM[x.n]=x);
 const ld=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v==null?d:v}catch(e){return d}};
 const sv=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){announce("تعذر حفظ البيانات. صدّر نسخة وتحقق من مساحة المتصفح.");return false}window.cs&&window.cs();window.dispatchEvent(new CustomEvent("mdaar:change",{detail:{key:k}}));return true};
@@ -140,47 +249,73 @@ box.innerHTML=`<h2>${tt("هدفي","My target")}</h2>`+(T?`<p class="goal-kcal">
 $("tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(b)show(b.dataset.t)});
 /* diary */
 const MEALS=["فطور","غداء","عشاء","سناك"];
-const CATS={"وجبات رئيسية":"كبسة دجاج,كبسة لحم,مندي دجاج,جريش,مرقوق,هريس,فول,شاورما دجاج,برجر,بيتزا,سمبوسة,باستا مطبوخة,سباغيتي بولونيز,هوت دوج,ناغتس دجاج,دجاج مقلي,ساندويتش دجاج مشوي,سوشي,شوربة عدس",
-"بروتين":"صدر دجاج مشوي,سمك مشوي,تونة معلبة,بيض مسلوق,ستيك لحم,سلمون مشوي,جمبري مسلوق,بروتين شيك",
-"نشويات":"رز أبيض مطبوخ,خبز صامولي,خبز عربي,خبز تميس,شوفان جاف,بطاطس مشوية,بطاطس مهروسة,بطاطس مقلية,خبز توست أبيض,خبز توست أسمر,كورن فليكس,جرانولا,عدس مطبوخ,حمص مسلوق,فاصوليا سوداء,كينوا مطبوخة,أرز بني مطبوخ",
-"ألبان ودهون":"لبن,حليب,زبادي يوناني,جبنة قريش,لبنة,جبنة شيدر,جبنة موزاريلا,زبدة,زيت زيتون,زبدة فول سوداني,لوز,حمص,أفوكادو",
-"فواكه وخضار":"تمر,موز,تفاح,سلطة خضار,بروكلي مسلوق,برتقال,عنب,بطيخ,فراولة",
-"مشروبات":"قهوة عربية,شاهي بحليب,عصير برتقال,مشروب غازي,عصير تفاح,لاتيه,كابتشينو,قهوة سوداء,شاي أخضر,كولا زيرو",
-"حلويات وسناك":"كنافة,لقيمات,معمول,كليجا,بان كيك,وافل,دونات,كرواسون,كيك شوكولاتة,آيس كريم,شوكولاتة حليب,شيبس,فشار,عسل,سكر"};
+const CATS={"وجبات رئيسية":"كبسة دجاج,كبسة لحم,مندي دجاج,جريش,مرقوق,هريس,فول,شاورما دجاج,برجر,بيتزا,سمبوسة,باستا مطبوخة,سباغيتي بولونيز,هوت دوج,ناغتس دجاج,دجاج مقلي,ساندويتش دجاج مشوي,سوشي,شوربة عدس,مطبق لحم,معصوب,شكشوكة,فلافل,سليق دجاج,مضغوط دجاج,برياني دجاج,مقلوبة,شيش طاووق,كباب لحم,كبدة,صالونة دجاج,ملوخية,بامية,ورق عنب,مكرونة بالبشاميل,لازانيا,مناقيش زعتر,فطيرة جبن,شاورما لحم,فاهيتا دجاج,برجر دجاج,دجاج بروستد,ساندويتش جبن,ساندويتش تونة,ساندويتش بيض,شوربة دجاج,شوربة خضار,سلطة سيزر,سلطة دجاج,تبولة,فتوش,نودلز سريعة التحضير",
+"بروتين":"صدر دجاج مشوي,سمك مشوي,تونة معلبة,بيض مسلوق,ستيك لحم,سلمون مشوي,جمبري مسلوق,بروتين شيك,بيض مقلي,عجة بيض,نقانق دجاج,مرتديلا,تونة بالزيت,سردين,شرائح ديك رومي,لحم مفروم مطبوخ",
+"نشويات":"رز أبيض مطبوخ,خبز صامولي,خبز عربي,خبز تميس,شوفان جاف,بطاطس مشوية,بطاطس مهروسة,بطاطس مقلية,خبز توست أبيض,خبز توست أسمر,كورن فليكس,جرانولا,عدس مطبوخ,حمص مسلوق,فاصوليا سوداء,كينوا مطبوخة,أرز بني مطبوخ,خبز بر,برغل مطبوخ,كسكس مطبوخ,ذرة مسلوقة,بطاطا حلوة مشوية,شوفان مطبوخ بالحليب",
+"ألبان ودهون":"لبن,حليب,زبادي يوناني,جبنة قريش,لبنة,جبنة شيدر,جبنة موزاريلا,زبدة,زيت زيتون,زبدة فول سوداني,لوز,حمص,أفوكادو,زبادي كامل الدسم,حليب قليل الدسم,حليب لوز,جبنة فيتا,جبنة مثلثات,حلوم مشوي,قشطة,زيتون,طحينة,مايونيز,جوز,كاجو,فستق,فول سوداني,مكسرات مشكلة,بذور شيا",
+"فواكه وخضار":"تمر,موز,تفاح,سلطة خضار,بروكلي مسلوق,برتقال,عنب,بطيخ,فراولة,طماطم,خيار,جزر,خس,سبانخ مطبوخة,فلفل رومي,مانجو,أناناس,كيوي,رمان,خوخ,مشمش,كمثرى,تين,جوافة,شمام,توت أزرق,زبيب",
+"مشروبات":"قهوة عربية,شاهي بحليب,عصير برتقال,مشروب غازي,عصير تفاح,لاتيه,كابتشينو,قهوة سوداء,شاي أخضر,كولا زيرو,كرك,عصير مانجو,عصير ليمون بالنعناع,ماء,مشروب طاقة,اسبريسو,سبانش لاتيه,موكا,ماتشا لاتيه,حليب بالشوكولاتة",
+"حلويات وسناك":"كنافة,لقيمات,معمول,كليجا,بان كيك,وافل,دونات,كرواسون,كيك شوكولاتة,آيس كريم,شوكولاتة حليب,شيبس,فشار,عسل,سكر,بسكويت شاي,كوكيز,براونيز,تشيز كيك,بسبوسة,أم علي,مهلبية,كريم كراميل,رز بحليب,حلاوة طحينية,جيلي,بار بروتين,بار جرانولا,مربى,كاتشب,شوكولاتة قابلة للدهن,شوكولاتة داكنة"};
 const CM={};Object.keys(CATS).forEach(k=>CATS[k].split(",").forEach(n=>CM[n]=k));
+// Every food can be logged by grams; drinks by ml
+const ML=new Set([...CATS["مشروبات"].split(","),"لبن","حليب","حليب قليل الدسم","حليب لوز"]);
+registerFoods(FOODS,{ml:ML});
+const LOOSE=extraParts();
 const st=u=>u==="جم"||u==="مل"?10:["صحن","كوب","رغيف"].includes(u)?.5:1;
 const QT=(q,u)=>{const m=u.match(/^(\d+)\s+(.*)$/);return m?(Math.round(q*m[1]*10)/10)+" "+m[2]:nq(q)+" "+u};
 const MAC=(p,c,f)=>`<span class="mc"><i style="background:#e0c89e"></i>بروتين ${r1(p)} جم</span><span class="mc"><i style="background:#b7c9a0"></i>كارب ${r1(c)} جم</span><span class="mc"><i style="background:#d6a38a"></i>دهون ${r1(f)} جم</span>`;
-// One line per food: name, portion, its protein/carbs/fat, calories and add. Dishes also get «الجرامات».
+// One line per food: name, portion, its protein/carbs/fat, calories, «حدد الجرامات» and add.
 const macLine=(p,c,f)=>`<small class="row-mac">${tt(`بروتين ${fmt(p)} · كارب ${fmt(c)} · دهون ${fmt(f)} جم`,`Protein ${fmt(p)} · Carbs ${fmt(c)} · Fat ${fmt(f)} g`)}</small>`;
 const SCALE='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M8 20h8M5 7h14M5 7l-3 6a3 3 0 0 0 6 0L5 7Zm14 0-3 6a3 3 0 0 0 6 0l-3-6Z"/></svg>';
-const gramsBtn=n=>`<button class="grams" type="button" data-grams="${esc(n)}">${SCALE}${tt("حدد الجرامات","Set grams")}</button>`;
+const gramsBtn=(n,at=`data-grams="${esc(n)}"`)=>`<button class="grams" type="button" ${at}>${SCALE}${tt("حدد الجرامات","Set grams")}</button>`;
 const row=(n,u,k,p,c,f,at,extra="")=>`<div class="fr"><div class="fi"><b>${esc(n)}</b><span>${esc(u)}</span>${macLine(p,c,f)}${extra}</div><div class="fk"><strong>${fmt(k)}</strong><small>سعرة</small></div><button class="add" ${at} aria-label="أضف">+</button></div>`;
 function addCustom(n,u,b,q,m,cm,extra){if(typeof n!=="string"||!Array.isArray(b)||b.length!==4||!b.every(finiteNutrient)||!Number.isFinite(q)||q<0.001||q>10000||b.some(v=>!finiteNutrient(v*q)))throw new RangeError("قيم الطعام غير صالحة");const e={n:n,u:u,q:q,m:MEALS.includes(m)?m:"سناك",cm:cm,b:b,k:b[0]*q,p:b[1]*q,c:b[2]*q,f:b[3]*q};if(validParts(extra?.g))e.g=extra.g;today().push(e);return sv("mdaar_d",diary)}
 function addItem(n,q,m){const x=FM[n];return addCustom(n,x.u,[x.k,x.p,x.c,x.f],q,m)}
 let fcat="recent",recentList=[];
 // What you logged before, newest first, so a usual meal is one tap away
-function recentFoods(){const seen=new Set(),out=[],days=Object.keys(diary).sort().reverse();
-for(const d of days)for(const x of (diary[d]||[]).slice().reverse()){const key=x.n+"|"+(x.cm||x.u);if(seen.has(key))continue;seen.add(key);out.push(x);if(out.length>=15)return out}return out}
+function recentFoods(limit=15){const seen=new Set(),out=[],days=Object.keys(diary).sort().reverse();
+for(const d of days)for(const x of (diary[d]||[]).slice().reverse()){const key=x.n+"|"+(x.cm||x.u);if(seen.has(key))continue;seen.add(key);out.push(x);if(out.length>=limit)return out}return out}
+const servingText=x=>tt("الحصة: ","Serving: ")+x.u+(/\d/.test(x.u)?"":` · ${x.g} ${ML.has(x.n)?tt("مل","ml"):tt("جم","g")}`);
+const foodRow=x=>row(x.n,servingText(x),x.k,x.p,x.c,x.f,'data-a="'+esc(x.n)+'"',gramsBtn(x.n));
+const partRow=id=>row(PARTS[id].ar,tt("لكل 100 جم","Per 100 g"),...PARTS[id].v,'data-p="'+id+'"',gramsBtn(PARTS[id].ar,'data-gp="'+id+'"'));
+const recentRow=(x,i)=>row(x.n,x.cm||QT(x.q,x.u),x.k,x.p,x.c,x.f,'data-rc="'+i+'"',hasGrams(x.n)||validParts(x.g)?gramsBtn(x.n,'data-rg="'+i+'"'):"");
+const recipeName=x=>document.documentElement.lang==="en"?x.nameEn:x.name;
+const recipeRow=x=>row(recipeName(x),tt(`وصفة · حصة واحدة · ${x.minutes} دقيقة`,`Recipe · one serving · ${x.minutes} min`),x.nutrition.kcal,x.nutrition.p,x.nutrition.c,x.nutrition.f,'data-nutrition-recipe="'+esc(x.id)+'"');
+// Typing searches everything: favourites, foods you logged before, the food list, dish parts and recipes.
+// The last row always offers «احسبها مع مدار» for anything that is still missing.
+function searchRows(s){
+ const favHits=fav.map((x,i)=>[x,i]).filter(([x])=>matches(s,x.n)),known=new Set(FOODS.map(x=>x.n));
+ recentList=search(recentFoods(300).filter(x=>!known.has(x.n)),s,x=>x.n,5);
+ const book=window.MdaarNutrition?.recipes||[];
+ const h=favHits.map(([x,i])=>favRow(x,i)).join("")+recentList.map(recentRow).join("")+search(FOODS,s,x=>x.n,40).map(foodRow).join("")
+  +search(LOOSE,s,id=>PARTS[id].ar,6).map(partRow).join("")+search(book,s,x=>x.name+" "+(x.nameEn||""),4).map(recipeRow).join("");
+ const ai=`<button type="button" class="ai-row aib" id="aib" data-ai><b>✦ ${h?tt(`ما لقيت اللي تبيه؟ احسب «${esc(s)}» مع مدار`,`Not here? Estimate “${esc(s)}” with Mdaar`):tt(`احسب «${esc(s)}» مع مدار`,`Estimate “${esc(s)}” with Mdaar`)}</b><small>${tt("يقسمها لمكونات بالجرام، وتعدّل أي رقم قبل الحفظ","Splits it into parts in grams; change any number before saving")}</small></button>`;
+ return h?h+ai:`<div class="msg">${tt("ما لقيناها بقائمتنا، ومدار يقدر يحسبها لك:","Not in our list yet. Mdaar can estimate it:")}</div>`+ai;
+}
 function fr(){const s=$("q").value.trim();let h="";
-if(fcat==="recent"&&!s){recentList=recentFoods();h=recentList.map((x,i)=>row(x.n,x.cm||QT(x.q,x.u),x.k,x.p,x.c,x.f,'data-rc="'+i+'"',hasDish(x.n)?gramsBtn(x.n):"")).join("")||`<div class="msg">${tt("أول ما تسجّل أكلاتك تطلع هنا، وتضيفها مرة ثانية بضغطة. ابحث فوق أو اختر «الكل».","Foods you log appear here so you can add them again in one tap. Search above or choose All.")}</div>`}
-else if(fcat==="المفضلة")h=fav.map((x,i)=>[x,i]).filter(([x])=>!s||x.n.includes(s)).map(([x,i])=>favRow(x,i)).join("")||'<div class="msg">ما عندك مفضلة للحين. احفظ أي أكلة بضغطة ⭐.</div>';else if(fcat==="وصفات"){
+if(s&&!["المفضلة","وصفات"].includes(fcat))h=searchRows(s);
+else if(fcat==="recent"){recentList=recentFoods();h=recentList.map(recentRow).join("")||`<div class="msg">${tt("أول ما تسجّل أكلاتك تطلع هنا، وتضيفها مرة ثانية بضغطة. ابحث فوق أو اختر «الكل».","Foods you log appear here so you can add them again in one tap. Search above or choose All.")}</div>`}
+else if(fcat==="المفضلة")h=fav.map((x,i)=>[x,i]).filter(([x])=>!s||matches(s,x.n)).map(([x,i])=>favRow(x,i)).join("")||'<div class="msg">ما عندك مفضلة للحين. احفظ أي أكلة بضغطة ⭐.</div>';else if(fcat==="وصفات"){
  const catalogue=window.MdaarNutrition,list=catalogue?.searchRecipes(s)||[];
  const en=document.documentElement.lang==="en",name=x=>en?x.nameEn:x.name;
  h=catalogue?list.slice(0,30).map(x=>row(name(x),en?`One serving · ${x.minutes} min assembly`:`حصة واحدة · ${x.minutes} دقيقة تجميع`,x.nutrition.kcal,x.nutrition.p,x.nutrition.c,x.nutrition.f,'data-nutrition-recipe="'+x.id+'"')).join(""):'<p role="status">جار تحميل الوصفات…</p>';
  if(catalogue){if(!list.length)h=`<p class="msg">${en?'No recipes match this search.':'لا وصفات تطابق هذا البحث.'}</p>`;h+='<button class="mini g" type="button" data-open-recipes>'+(en?'Open recipe library':'افتح مكتبة الوصفات')+' · '+catalogue.recipes.length+'</button>';}
 }
-else h=FOODS.filter(x=>(fcat==="all"||fcat==="recent"||CM[x.n]===fcat)&&(ft==="all"||(ft==="g")===GULF.has(x.n))&&(!s||x.n.includes(s))).map(x=>row(x.n,"الحصة: "+x.u,x.k,x.p,x.c,x.f,'data-a="'+x.n+'"',hasDish(x.n)?gramsBtn(x.n):"")).join("");
-$("fres").innerHTML=h||'<div class="msg">ما لقيتها بقائمتنا. اضغط «ابحث مع مدار» وبيجيب لك سعراتها وماكروزها بالجرامات.</div>'}
-$("q").addEventListener("input",fr);
+else h=FOODS.filter(x=>(fcat==="all"||CM[x.n]===fcat)&&(ft==="all"||(ft==="g")===GULF.has(x.n))).map(foodRow).join("");
+$("fres").innerHTML=h||`<div class="msg">${tt("ما فيه شي هنا للحين.","Nothing here yet.")}</div>`}
+$("q").addEventListener("input",()=>{if(!aiPending&&$("ai").firstChild){$("ai").replaceChildren();AF=null}fr()});
 $("chips").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;fcat=b.dataset.c;document.querySelectorAll("#chips button").forEach(x=>x.classList.toggle("on",x===b));$("orig").hidden=["recent","المفضلة","وصفات"].includes(fcat);fr()});
 $("add-open").addEventListener("click",()=>{const panel=$("add-panel"),open=panel.hidden;panel.hidden=!open;$("add-open").setAttribute("aria-expanded",String(open));if(open){fr();$("q").focus()}});
 // Yesterday's food, copied into today with the same meals and amounts
 function dayBefore(){const d=new Date();d.setDate(d.getDate()-1);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
 $("repeat-yesterday").addEventListener("click",()=>{const y=diary[dayBefore()]||[];if(!y.length||today().length)return;y.forEach(x=>today().push({...x,b:[...x.b]}));if(sv("mdaar_d",diary))announce(tt(`انضاف أكل أمس (${y.length})`,`Added yesterday’s food (${y.length})`));rd()});
 $("orig").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;ft=b.dataset.f;document.querySelectorAll("#orig button").forEach(x=>x.classList.toggle("on",x===b));fr()});
-$("fres").addEventListener("click",e=>{const q=parseNumber($("qty").value),a=e.target.closest("[data-a]"),r=e.target.closest("[data-nutrition-recipe]"),rc=e.target.closest("[data-rc]"),g=e.target.closest("[data-grams]");
-if(e.target.closest("[data-open-recipes]")){show("rec");return}if(g){openDish(g.dataset.grams,{meal:$("ml").value});return}if(!Number.isFinite(q)||q<=0||q>100){announce("اكتب كمية أكبر من صفر وحتى 100 حصة.");return}if(a)addItem(a.dataset.a,q,$("ml").value);else if(r){window.MdaarNutrition.addRecipeToDiary(r.dataset.nutritionRecipe,q,$("ml").value)}else if(rc){const x=recentList[+rc.dataset.rc];if(!x)return;addCustom(x.n,x.u,x.b,Math.min(10000,x.q*q),$("ml").value,x.cm,{g:x.g})}else return;rd()});
+$("fres").addEventListener("click",e=>{if(e.target.closest("[data-ai]")){aiFood();return}
+const q=parseNumber($("qty").value),meal=$("ml").value,a=e.target.closest("[data-a]"),r=e.target.closest("[data-nutrition-recipe]"),rc=e.target.closest("[data-rc]"),g=e.target.closest("[data-grams]"),gp=e.target.closest("[data-gp]"),rg=e.target.closest("[data-rg]"),pt=e.target.closest("[data-p]");
+if(e.target.closest("[data-open-recipes]")){show("rec");return}if(g){openDish(g.dataset.grams,{meal});return}
+if(gp){const id=gp.dataset.gp;if(Object.hasOwn(PARTS,id))openDish(PARTS[id].ar,{meal,parts:[[id,100]]});return}
+if(rg){const x=recentList[+rg.dataset.rg];if(!x)return;openDish(x.n,{meal,parts:validParts(x.g)?x.g.map(([id,w])=>[id,Math.min(2000,Math.round(w*(x.q||1)))]):undefined});return}
+if(!Number.isFinite(q)||q<=0||q>100){announce("اكتب كمية أكبر من صفر وحتى 100 حصة.");return}if(a)addItem(a.dataset.a,q,meal);else if(pt){const id=pt.dataset.p;if(!Object.hasOwn(PARTS,id))return;addCustom(PARTS[id].ar,"100 جم",PARTS[id].v,q,meal,undefined,{g:[[id,100]]})}else if(r){window.MdaarNutrition.addRecipeToDiary(r.dataset.nutritionRecipe,q,$("ml").value)}else if(rc){const x=recentList[+rc.dataset.rc];if(!x)return;addCustom(x.n,x.u,x.b,Math.min(10000,x.q*q),$("ml").value,x.cm,{g:x.g})}else return;rd()});
 function bar(l,v,t,u){const pc=t?Math.min(100,v/t*100):0;return `<p style="margin:10px 0 3px;display:flex;justify-content:space-between;font-weight:600;font-size:.92rem"><span>${l}</span><span>${fmt(v)}${t?" / "+fmt(t):""} ${u}</span></p><div class="bar"><i style="width:${pc}%"></i></div>`}
 function rd(){fr();$("dt").textContent=td();const L=today(),y=diary[dayBefore()]||[];
 $("repeat-yesterday").hidden=!(y.length&&!L.length);$("repeat-yesterday").textContent=tt(`كرر أكل أمس (${y.length})`,`Repeat yesterday (${y.length})`);L.forEach(x=>{if(!x.b)x.b=[x.k/x.q,x.p/x.q,x.c/x.q,x.f/x.q]});
@@ -189,7 +324,7 @@ let h=`<div class="sum"><svg viewBox="0 0 120 120" class="rg" aria-hidden="true"
 h+=bar("بروتين",s.p,T&&T.p,"جم")+bar("كارب",s.c,T&&T.c,"جم")+bar("دهون",s.f,T&&T.f,"جم");if(!T)h+=NEED;
 $("dtot").innerHTML=h;
 $("dl").innerHTML=MEALS.map(m=>{const g=L.map((x,i)=>[x,i]).filter(([x])=>x.m===m);if(!g.length)return"";
-return `<div class="grp"><span>${m}</span><b>${fmt(g.reduce((a,[x])=>a+x.k,0))} سعرة</b></div>`+g.map(([x,i])=>`<div class="fr"><div class="fi"><b>${esc(x.n)}</b><span>${x.cm?(x.q!==1?x.q+"× ":"")+esc(x.cm):esc(QT(x.q,x.u))}</span>${macLine(x.p,x.c,x.f)}${hasDish(x.n)?`<button class="grams" type="button" data-dg="${i}">${SCALE}${tt("عدّل الجرامات","Edit grams")}</button>`:""}${x.u==="جم"?`<label class="gram-control">الوزن بالجرام <input data-gram="${i}" inputmode="decimal" value="${x.q}" aria-label="وزن ${esc(x.n)} بالجرام"></label>`:""}</div><div class="stp"><button data-s="${i}:-1" aria-label="أنقص">−</button><button data-s="${i}:1" aria-label="زد">+</button></div><div class="fk"><strong>${fmt(x.k)}</strong><small>سعرة</small></div><button class="x" data-fv="${i}" aria-label="للمفضلة">☆</button><button class="x" data-r="${i}" aria-label="حذف">✕</button></div>`).join("")}).join("")||'<div class="msg">ما أضفت شيء اليوم. اضغط «أضف أكلة» وابحث عن أكلتك.</div>'}
+return `<div class="grp"><span>${m}</span><b>${fmt(g.reduce((a,[x])=>a+x.k,0))} سعرة</b></div>`+g.map(([x,i])=>`<div class="fr"><div class="fi"><b>${esc(x.n)}</b><span>${x.cm?(x.q!==1?x.q+"× ":"")+esc(x.cm):esc(QT(x.q,x.u))}</span>${macLine(x.p,x.c,x.f)}${(hasGrams(x.n)||validParts(x.g))&&x.u!=="جم"?`<button class="grams" type="button" data-dg="${i}">${SCALE}${tt("عدّل الجرامات","Edit grams")}</button>`:""}${x.u==="جم"?`<label class="gram-control">الوزن بالجرام <input data-gram="${i}" inputmode="decimal" value="${x.q}" aria-label="وزن ${esc(x.n)} بالجرام"></label>`:""}</div><div class="stp"><button data-s="${i}:-1" aria-label="أنقص">−</button><button data-s="${i}:1" aria-label="زد">+</button></div><div class="fk"><strong>${fmt(x.k)}</strong><small>سعرة</small></div><button class="x" data-fv="${i}" aria-label="للمفضلة">☆</button><button class="x" data-r="${i}" aria-label="حذف">✕</button></div>`).join("")}).join("")||'<div class="msg">ما أضفت شيء اليوم. اضغط «أضف أكلة» وابحث عن أكلتك.</div>'}
 $("dl").addEventListener("click",e=>{const r=e.target.closest("[data-r]"),s=e.target.closest("[data-s]"),dg=e.target.closest("[data-dg]"),L=today();if(dg){const x=L[+dg.dataset.dg];if(x)openDish(x.n,{index:+dg.dataset.dg});return}
 if(r)L.splice(+r.dataset.r,1);else if(s){const[i,d]=s.dataset.s.split(":"),x=L[+i],p=st(x.u);x.q=Math.max(p,Math.round((x.q+d*p)*2)/2);x.k=x.b[0]*x.q;x.p=x.b[1]*x.q;x.c=x.b[2]*x.q;x.f=x.b[3]*x.q}else return;sv("mdaar_d",diary);rd()});
 /* meals */
@@ -266,14 +401,13 @@ function showFood(r,bd){if(!r||!Array.isArray(r.components)||!r.components.lengt
 AF={name:r.name||"أكلة",cs:r.components.map(c=>{const a=N(c.a)||1,pp=N(c.p),cc=N(c.c),ff=N(c.f),ke=4*pp+4*cc+9*ff;let kk=N(c.k);if(ke>5&&(kk<=0||Math.abs(kk-ke)/ke>.2))kk=ke;return{n:c.n||"مكون",u:c.u==="مل"?"مل":"جم",a:a,k:kk/a,p:pp/a,c:cc/a,f:ff/a}})};
 $("ai").innerHTML='<div class="aic"><span class="bd">'+bd+'</span>'+'<h4>'+esc(AF.name)+'</h4><p class="unit">'+esc(r.note||"")+'</p>'+AF.cs.map((c,i)=>'<div class="ing"><span style="flex:1">'+esc(c.n)+'</span><input id="ca'+i+'" type="text" inputmode="decimal" min="0" step="5" value="'+Math.round(c.a)+'" aria-label="كمية '+esc(c.n)+'"><b>'+c.u+'</b><span class="unit" style="min-width:70px;text-align:end"><b id="ck'+i+'"></b> سعرة</span></div>').join("")+'<div class="fk" style="text-align:start;margin-top:10px"><strong id="akk" style="display:inline"></strong> <small>سعرة للوجبة كاملة</small></div><div class="mcs" id="amc"></div><p class="unit">تقدير مدار تقريبي وغير مؤكد. صحّح المكونات والأوزان قبل الحفظ.</p><div class="gr"><select id="aml" aria-label="الوجبة">'+MS()+'</select><button class="mini" id="aadd" type="button">أضف لدفتري</button><button class="mini g" id="afav" type="button">⭐ احفظ للمفضلة</button></div></div>';afUp()}
 async function aiFood(){const s=$("q").value.trim(),more=$("ai").closest("details");if(more)more.open=true;if(!s){$("ai").innerHTML='<div class="msg">اكتب اسم الأكلة أول.</div>';return}
-$("ai").innerHTML=LD;try{showFood(await ask('أنت خبير تغذية. المستخدم كتب اسم أكلة: "'+s+'" (قد تكون خليجية أو عربية أو عالمية وقد فيها خطأ إملائي). '+FMTF),"✦ نتيجة مدار")}catch(e){$("ai").innerHTML=eM(e)}}
-$("aib").addEventListener("click",aiFood);
+$("ai").innerHTML=LD;$("ai").scrollIntoView({block:"nearest",behavior:"smooth"});try{showFood(await ask('أنت خبير تغذية. المستخدم كتب اسم أكلة: "'+s+'" (قد تكون خليجية أو عربية أو عالمية وقد فيها خطأ إملائي). '+FMTF),"✦ نتيجة مدار")}catch(e){$("ai").innerHTML=eM(e)}$("ai").scrollIntoView({block:"nearest",behavior:"smooth"})}
 $("q").addEventListener("keydown",e=>{if(e.key==="Enter"&&!$("fres").querySelector(".fr")){e.preventDefault();aiFood()}});
 $("ai").addEventListener("input",e=>{if(AF&&e.target.id&&e.target.id.startsWith("ca"))afUp()});
 $("ai").addEventListener("click",e=>{const a=e.target.closest("#aadd"),v=e.target.closest("#afav");if(!AF)return;
 if(a){const saved=addCustom(AF.name,"وجبة",tot(),1,$("aml").value,cmt());rd();if(saved)a.textContent="انضافت ✓"}
 if(v){fav.push({n:AF.name,cm:cmt(),b:tot()});if(sv("mdaar_f",fav))v.textContent="تحفظت ⭐"}});
-$("ai-examples").addEventListener("click",e=>{const b=e.target.closest("[data-ex]");if(b){$("q").value=b.dataset.ex;aiFood()}});
+$("ai-examples").addEventListener("click",e=>{const b=e.target.closest("[data-ex]");if(b){$("q").value=b.dataset.ex;fr();aiFood()}});
 const favRow=(x,i)=>'<div class="fr"><div class="fi"><b>⭐ '+esc(x.n)+'</b><span>'+esc(x.cm)+'</span><div class="mcs">'+MAC(x.b[1],x.b[2],x.b[3])+'</div></div><div class="fk"><strong>'+fmt(x.b[0])+'</strong><small>سعرة</small></div><button class="x" data-fd="'+i+'" aria-label="حذف">✕</button><button class="add" data-af="'+i+'" aria-label="أضف">+</button></div>';
 $("fres").addEventListener("click",e=>{const a=e.target.closest("[data-af]"),d=e.target.closest("[data-fd]");
 if(a){const x=fav[+a.dataset.af];addCustom(x.n,"وجبة",x.b,1,$("ml").value,x.cm);rd()}else if(d){fav.splice(+d.dataset.fd,1);sv("mdaar_f",fav);fr()}});
@@ -336,8 +470,7 @@ Object.assign(translations,{
 "سعرة حرارية باليوم":"kcal per day","الحرق الأساسي (BMR)":"Basal metabolic rate (BMR)","إجمالي الحرق مع نشاطك":"Estimated daily energy expenditure",
 "دوّن كل اللي تاكله وشوف كم باقي لك من سعراتك وماكروزك.":"Log your food and see your remaining calories and macros.",
 "وجبات رئيسية":"Main meals","نشويات":"Starches","ألبان ودهون":"Dairy & fats","فواكه وخضار":"Fruit & vegetables","مشروبات":"Drinks","حلويات وسناك":"Desserts & snacks","وصفات":"Recipes","⭐ المفضلة":"★ Favorites",
-"✦ ابحث مع مدار عن أي أكلة":"✦ Estimate a food with Mdaar",
-"اكتب اسم الأكلة بالأعلى ثم اضغط الزر، أو جرّب:":"Enter a food above, then select the Mdaar button. Examples:",
+"اكتب أي أكلة في البحث فوق. إذا ما كانت بقائمتنا اضغط «احسب مع مدار» في آخر النتائج، ويقسمها لك بالجرامات. جرّب:":"Type any food in the search above. If it is not in our list, choose “Estimate with Mdaar” at the end of the results and it is split into grams. Try:",
 "قاعدة الأطعمة الأصلية قيمها تقريبية وتنتظر توثيق المصادر. راجع الملصق الغذائي عند توفره.":"The original food database contains approximate values awaiting source verification. Use the food label when available.",
 "أدخل القيم لكل 100 جم من الملصق؛ نحسب حصتك بالجرام.":"Enter label values per 100 g; we calculate your portion in grams.",
 "توزيع جاهز على 4 وجبات يقارب سعراتك وهدفك. غيّر أي وجبة، وأضفها لدفترك بضغطة.":"Explore four daily meal ideas. Swap a meal and add it to your diary. Targets and values remain estimates.",
@@ -358,7 +491,6 @@ Object.assign(translations,{
 "ما سجلت وزنك للحين.":"No weight entries yet.","سجّل وزنين على الأقل لرسم الخط":"Log at least two weights to see a chart",
 "ما عندك مفضلة للحين. احفظ أي أكلة بضغطة ⭐.":"No favorites yet. Save a food with the star button.",
 "ما فيه وصفات بهذا الاسم.":"No recipes match this search.","احسب سعراتك أولاً من تبويب «الحاسبة» وترجع هنا.":"Calculate your target in the Calculator first, then return here.",
-"ما لقيتها بقائمتنا. اضغط «ابحث مع مدار» وبيجيب لك سعراتها وماكروزها بالجرامات.":"No match in the original list. You can add label values manually or request an optional Mdaar estimate.",
 "الاقتراحات أمثلة تقريبية، عدّل الكميات حسب شبعك.":"These are approximate examples. Adjust portions to your needs and seek advice when appropriate.",
 "غيّر الوجبة":"Swap meal","انضافت ✓":"Added ✓","تحفظت ⭐":"Saved ★","المشاركة اختيارية.":"Sharing is optional.","أُلغي الطلب ولم تُحفظ نتيجته.":"The request was cancelled and its result was not saved.",
 "أدخل رمز الدعوة من الإعدادات لاستخدام مدار.":"Enter your invitation code in Settings to use Mdaar.",
@@ -372,7 +504,7 @@ Object.assign(translations,{
 "أدخل اسماً ووزناً من 0 إلى 5000 جم وقيماً غذائية صحيحة لكل 100 جم.":"Enter a name, a weight greater than zero and up to 5000 g, and valid nutrition values per 100 g.",
 "تمت إضافة الطعام إلى الدفتر":"Food added to your diary","أدخل وزناً أكبر من صفر وحتى 5000 جم.":"Enter a weight greater than zero and up to 5000 g.",
 "مخطط تغير الوزن":"Weight trend chart","بحث":"Search","الكمية":"Quantity","الوجبة":"Meal","الوزن":"Weight","أضف":"Add","أنقص":"Decrease","زد":"Increase","حذف":"Delete","للمفضلة":"Save as favorite","اسم الوصفة":"Recipe name","تفضيلاتك":"Food preferences","إدخال يدوي من الملصق الغذائي":"Manual food label entry",
-"ابحث عن وصفة أو مكوّن...":"Search for a recipe or ingredient…","ابحث: كبسة، تمر، باستا، ستيك...":"Search foods: rice, chicken, pasta…","وزنك اليوم بالكجم":"Today's weight in kg","مثال: كبسة دجاج، سلطة سيزر، عصيدة...":"Example: chicken rice, Caesar salad, porridge…","أكلات تحبها أو ما تحبها (اختياري): مثلاً ما أحب السمك":"Food likes or dislikes (optional)",
+"ابحث عن وصفة أو مكوّن...":"Search for a recipe or ingredient…","ابحث عن أي أكلة: رز، دجاج، كبسة، تمر...":"Search any food: rice, chicken, kabsa, dates…","ابحث عن أكلة":"Search for a food","وزنك اليوم بالكجم":"Today's weight in kg","مثال: كبسة دجاج، سلطة سيزر، عصيدة...":"Example: chicken rice, Caesar salad, porridge…","أكلات تحبها أو ما تحبها (اختياري): مثلاً ما أحب السمك":"Food likes or dislikes (optional)",
 "تقدير أولي قابل للمراجعة، وليس وصفة علاجية. احتياج السوائل يختلف مع الجو والنشاط والحالة الصحية.":"This is a starting estimate, not a prescription. Fluid needs vary with weather, activity and health.",
 "خدمة مدار لم تُفعّل بعد.":"Mdaar is not enabled yet.","خدمة الدعوات لم تُفعّل بعد.":"Invitations are not enabled yet.","تعذر معالجة الطلب حالياً.":"This request cannot be processed right now.","تم تسجيل الخروج.":"Signed out.","رمز الدعوة غير صحيح.":"The invitation code is not valid.","تعذر الاتصال بخدمة الدخول.":"Unable to reach the sign-in service.","أدخل رمز دعوة صالحاً من 12 حرفاً على الأقل.":"Enter a valid invitation code of at least 12 characters.",
 "تم تسجيل الدخول. أرسل طلبك مباشرة.":"Signed in. Send your request directly.","خدمة الدخول غير متاحة أو لم تُضبط بعد. راجع مسؤول الموقع.":"Sign-in is unavailable or not configured yet. Contact the site administrator."

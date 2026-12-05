@@ -612,8 +612,19 @@ div.wk-hero{cursor:default}
 .part-unit{color:var(--muted);font-size:.72rem;margin-inline-end:2px}
 .part-x{flex:none;width:30px;height:30px;border:0;border-radius:50%;background:transparent;color:var(--muted);cursor:pointer;font-size:.8rem}
 .part-x:hover{color:#e8a08a;background:#e8a08a14}
-.dish-add{display:grid;gap:6px;margin-top:12px;font-size:.8rem;color:var(--gold);font-weight:700}
-.dish-add select{min-height:46px;border-radius:14px}
+.dish-add{display:grid;gap:6px;margin-top:12px}
+.dish-add label{font-size:.8rem;color:var(--gold);font-weight:700}
+.dish-add input{min-height:46px;border-radius:14px;background:#1d1b17;color:var(--text);border:1px solid var(--line);padding:0 14px;font:inherit;font-size:16px}
+.dish-found{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.dish-found:empty{display:none}
+.dish-found button{width:100%;display:flex;align-items:baseline;justify-content:space-between;gap:10px;text-align:start;padding:10px 14px;min-height:46px;border-radius:14px;background:#ffffff08;border:1px solid #e2c5891c;color:var(--text);font:inherit;cursor:pointer}
+.dish-found button:hover{background:#e2c58912}
+.dish-found b{font-size:.9rem}.dish-found small{color:var(--muted);font-size:.72rem;white-space:nowrap}
+.dish-none{color:var(--muted);font-size:.8rem;padding:4px 2px}
+/* Last search row: anything not in the list is estimated by Mdaar */
+.ai-row{display:grid;gap:2px;width:100%;margin:10px 0 4px;padding:14px 16px;border-radius:16px;border:1px dashed #e2c58966;background:#e2c5890d;color:var(--gold);font:inherit;text-align:start;cursor:pointer}
+.ai-row:hover{background:#e2c5891a}.ai-row b{font-size:.95rem}.ai-row small{color:var(--muted);font-size:.76rem}
+.ai-row:disabled{opacity:.6;cursor:progress}
 .app-sheet select{background:#1d1b17;color:var(--text);border:1px solid var(--line);padding:0 12px;font:inherit;font-size:.9rem;color-scheme:dark}
 .dish-hint{margin:12px 2px 0;font-size:.74rem;color:var(--muted);line-height:1.7}
 .app-sheet button:focus-visible,.app-sheet input:focus-visible,.app-sheet select:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
