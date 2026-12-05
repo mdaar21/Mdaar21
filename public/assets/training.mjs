@@ -130,6 +130,22 @@ export function movements(ex) {
 }
 /** Only plain YouTube links are opened. */
 export const safeVideo = url => typeof url==='string'&&/^https:\/\/(www\.)?(youtu\.be|youtube\.com)\/[\w\-/?=&.%]+$/.test(url)?url:null;
+/** The YouTube video id in a book link, or null. */
+export function videoId(url) {
+  if (!safeVideo(url)) return null;
+  const match=url.match(/^https:\/\/(?:www\.)?(?:youtu\.be\/|youtube\.com\/(?:shorts\/|watch\?v=|embed\/))([\w-]{11})(?:[?&#/]|$)/);
+  return match?match[1]:null;
+}
+/** The video plays inside the app through YouTube's privacy-enhanced player. Shorts are tall. */
+export function videoPlayer(url) {
+  const id=videoId(url);
+  return id?{id,tall:/\/shorts\//.test(url),src:`https://www.youtube-nocookie.com/embed/${id}?autoplay=1&playsinline=1&rel=0`}:null;
+}
+/** What one set aims for: 12, then 10, then 8 reps (or the plank's seconds). */
+export function setTarget(ex, index) {
+  const list=ex.seconds||ex.setReps;
+  return list?.[index]??list?.at(-1)??ex.repRange?.[1];
+}
 /** Where one picture sits on its book card, in percent, cut a little inside the printed frame. */
 export function cropBox(rect, inset = .03, width = 1038, height = 550) {
   if (!Array.isArray(rect)||rect.length!==4||!rect.every(Number.isFinite)) return null;
@@ -154,6 +170,7 @@ const tickIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5
 const playIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.8v12.4L18.5 12z"/></svg>';
 const listIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01"/></svg>';
 const nextIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg>';
+const closeIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 
 async function mountTraining() {
   const bridge=window.Mdaar,host=document.getElementById('t-training'),progress=document.getElementById('t-progress');
@@ -203,6 +220,27 @@ async function mountTraining() {
   if(isLive()){mode='focus';current=firstOpen();}
   // The rest bar sits on the page itself: the tab's entry animation would otherwise pin it inside the tab
   const restBar=document.createElement('div');restBar.className='wk-rest';restBar.hidden=true;document.body.append(restBar);
+  // The exercise video plays in a window over the app; closing it removes the player so it stops
+  const player=document.createElement('dialog');player.className='wk-player';document.body.append(player);
+  let playerReturn=null;
+  function openPlayer(id) {
+    const ex=data.exercises[id],move=movementOf(id),video=videoPlayer(move.video);
+    if(!video||typeof player.showModal!=='function')return false;
+    playerReturn=document.activeElement;
+    const title=english()?move.name:ex.name;
+    player.setAttribute('aria-label',L(`طريقة أداء ${title}`,`How to do ${title}`));
+    player.innerHTML=`<div class="wk-player-box${video.tall?' is-tall':''}">
+      <div class="wk-player-head"><div><b>${escape(title)}</b>${english()?'':`<bdi lang="en">${escape(move.name)}</bdi>`}</div>
+        <button type="button" class="wk-icon" data-player-close aria-label="${L('أغلق المقطع','Close the video')}">${closeIcon}</button></div>
+      <div class="wk-player-frame"><iframe src="${escape(video.src)}" title="${escape(L(`مقطع طريقة أداء ${move.name}`,`Video: how to do ${move.name}`))}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+      <a class="wk-player-out" href="${escape(safeVideo(move.video))}" target="_blank" rel="noopener noreferrer">${L('المقطع ما اشتغل؟ افتحه في يوتيوب','Video not playing? Open it on YouTube')}</a>
+    </div>`;
+    player.showModal();
+    return true;
+  }
+  const closePlayer=()=>{if(player.open)player.close();};
+  player.addEventListener('close',()=>{player.replaceChildren();playerReturn?.focus?.({preventScroll:true});playerReturn=null;});
+  player.addEventListener('click',event=>{if(event.target===player||event.target.closest('[data-player-close]'))closePlayer();});
 
   // The progress tab keeps its tables; its English comes from this list
   const originalText=new WeakMap();
@@ -249,8 +287,12 @@ async function mountTraining() {
       <div class="wk-days" role="group" aria-label="${L('اختر تمرينك','Choose your workout')}">${days.map(({day,index})=>{
         const done=dayLogs(today,state.program,index).length>0,locked=state.active&&state.active.dayIndex!==index;
         return `<button type="button" data-wk-day="${index}" aria-pressed="${index===selectedDay}" ${locked?'aria-disabled="true"':''}><b>${escape(short(day))}</b><small>${done?L('مسجّل اليوم','Logged today'):L(countAr(day.exercises.length,words.exercises),countEn(day.exercises.length,'exercise'))}</small></button>`;}).join('')}</div>
-      ${state.active?'':`<div class="wk-programs" role="group" aria-label="${L('البرنامج','Programme')}">${['4','5'].map(p=>`<button type="button" data-wk-program="${p}" aria-pressed="${state.program===p}">${L(`برنامج ${p} أيام`,`${p}-day plan`)}</button>`).join('')}</div>`}
     </div>`;
+  }
+  // Rarely changed, so it sits at the end of the page
+  function programSwitch() {
+    if(state.active)return '';
+    return `<div class="wk-program-row"><span>${L('البرنامج','Programme')}</span><div class="wk-programs" role="group" aria-label="${L('البرنامج','Programme')}">${['4','5'].map(p=>`<button type="button" data-wk-program="${p}" aria-pressed="${state.program===p}">${L(`${p} أيام`,`${p} days`)}</button>`).join('')}</div></div>`;
   }
   function listView() {
     const day=theDay(),live=isLive(),started=dayLogs(dayKey(),state.program,selectedDay).length>0;
@@ -265,10 +307,11 @@ async function mountTraining() {
         <button type="button" class="wk-btn wk-btn-main wk-go" data-wk-go>${live||started?L('كمّل التمرين','Continue workout'):L('ابدأ التمرين','Start workout')}</button>
         <ol class="wk-lineup">${day.exercises.map((id,i)=>item(id,i)).join('')}</ol>
       </section>
+      ${programSwitch()}
       <details class="wk-guide"><summary>${L('قبل تبدأ: التسخين والوزن المناسب','Before you start: warm-up and load')}</summary>
         <p>${L('سخّن 5 دقائق مشي سريع أو دراجة خفيفة، حرّك كتوفك، وبعدها مجموعة أو ثنتين خفيفة قبل أول تمرين ثقيل. مجموعات التسخين ما تنسجل.','Warm up for 5 minutes of brisk walking or light cycling, move your shoulders, then do one or two light sets before the first heavy exercise. Warm-up sets are not logged.')}</p>
-        <p>${L('اختر وزن تقدر تكمل فيه 8 إلى 12 تكرار بحركة نظيفة، ويبقى عندك تكرار إلى 3 تقدر تسويها. إذا كملت 12 في كل المجموعات، زد الوزن أقل زيادة ممكنة المرة الجاية.','Pick a weight you can lift for 8 to 12 clean reps with 1 to 3 reps left in you. When you reach 12 on every set, add the smallest step next time.')}</p>
-        <p>${L('تحت «آخر مرة» تشوف أرقامك من آخر تمرين، وإذا ضغطت ✓ والخانة فاضية ينحفظ نفس الرقم.','“Last time” shows your numbers from your last workout. Tap ✓ with an empty box to log the same number again.')}</p></details>
+        <p>${L('كل تمرين 3 مجموعات: الأولى 12 تكرار، والثانية 10، والثالثة 8. اختر وزن تكمل فيه العدد بحركة نظيفة ويبقى عندك تكرار إلى 3. إذا كملت العدد في كل المجموعات، زد الوزن أقل زيادة ممكنة المرة الجاية.','Each exercise has 3 sets: 12 reps, then 10, then 8. Pick a weight you can lift for that many clean reps with 1 to 3 left in you. When you reach the number on every set, add the smallest step next time.')}</p>
+        <p>${L('الرقم الباهت في الخانة هو وزن آخر مرة والتكرار المطلوب. إذا ضغطت ✓ والخانة فاضية ينحفظ نفس الرقم.','The faint number in a box is last time’s weight or the reps to aim for. Tap ✓ with an empty box to log that number.')}</p></details>
       <p class="wk-safe">${L('البرنامج من الكتاب وليس وصفة لك أنت. تعلّم الحركة مع مدرب، ووقّف فورًا إذا حسيت بألم حاد أو دوخة.','The programme comes from the book and is not personal advice. Learn each movement with a coach, and stop at once if you feel sharp pain or dizziness.')}</p>`;
   }
   function finishedBox(f) {
@@ -289,12 +332,11 @@ async function mountTraining() {
     const f=value=>value.toFixed(3);
     return `<span class="wk-tile ${className}" style="--x:${f(box.x)};--y:${f(box.y)};--w:${f(box.w)};--h:${f(box.h)};aspect-ratio:${box.ratio.toFixed(4)}"><img src="${escape(src)}" width="${ex.image.width}" height="${ex.image.height}" alt="${escape(alt)}" decoding="async"></span>`;
   }
-  const doseText=ex=>`<span dir="ltr">${ex.sets} × ${ex.seconds?`${ex.seconds[0]}–${ex.seconds.at(-1)}`:`${ex.repRange[0]}–${ex.repRange[1]}`}</span>${ex.seconds?` ${L('ثانية','s')}`:''}`;
   function item(id,i) {
     const ex=data.exercises[id],variant=variantOf(id),done=doneSets(id),complete=done>=ex.sets;
     return `<li><button type="button" class="wk-item${complete?' is-done':''}" data-wk-open="${i}">
       <span class="wk-item-n" aria-hidden="true">${i+1}</span>${tile(ex,movementOf(id),'wk-thumb')}
-      <span class="wk-item-text"><b>${escape(english()?variant:ex.name)}</b><small>${english()?'':`<bdi lang="en">${escape(variant)}</bdi> · `}${doseText(ex)}</small></span>
+      <span class="wk-item-text"><b>${escape(english()?variant:ex.name)}</b><small>${english()?countEn(ex.sets,'set'):`<bdi lang="en">${escape(variant)}</bdi>`}</small></span>
       <span class="wk-item-state">${complete?`${tickIcon}<span class="wk-sr">${L('مكتمل','Done')}</span>`:done?`<span dir="ltr">${done}/${ex.sets}</span><span class="wk-sr">${L('مجموعات مسجلة','sets logged')}</span>`:''}</span></button></li>`;
   }
   // One exercise at a time
@@ -315,33 +357,43 @@ async function mountTraining() {
       return `<button type="button" data-wk-open="${i}" class="${done>=ex.sets?'is-done':done?'is-part':''}"${i===current?' aria-current="step"':''} aria-label="${escape(`${i+1}. ${english()?variantOf(id):ex.name}`)}"><i></i></button>`;}).join('')}</div>`;
   }
   function stage(direction='') {
-    const day=theDay(),id=day.exercises[current],ex=data.exercises[id],variant=variantOf(id),moves=movements(ex),move=movementOf(id),video=safeVideo(move.video);
+    const day=theDay(),id=day.exercises[current],ex=data.exercises[id],variant=variantOf(id),moves=movements(ex),move=movementOf(id),video=videoPlayer(move.video);
     // The big picture keeps nearly the whole drawing; its edges fade into the paper instead
     const picture=tile(ex,move,'wk-hero-tile','',.012);
-    const hero=video?`<a class="wk-hero" href="${escape(video)}" target="_blank" rel="noopener noreferrer" aria-label="${L(`شاهد طريقة أداء ${escape(move.name)} على يوتيوب`,`Watch how to do ${escape(move.name)} on YouTube`)}">${picture}<span class="wk-play" aria-hidden="true">${playIcon}<span>${L('شاهد طريقة الأداء','Watch how')}</span></span></a>`:`<div class="wk-hero">${picture}</div>`;
-    const reps=ex.seconds?`${ex.seconds[0]}–${ex.seconds.at(-1)}`:`${ex.repRange[0]}–${ex.repRange[1]}`;
+    const hero=video?`<button type="button" class="wk-hero" data-wk-play="${id}" aria-label="${escape(L(`شغّل مقطع طريقة أداء ${move.name}`,`Play the video: how to do ${move.name}`))}">${picture}<span class="wk-play" aria-hidden="true">${playIcon}<span>${L('شاهد الطريقة','Watch how')}</span></span></button>`:`<div class="wk-hero">${picture}</div>`;
+    // The book prints the movement "or" its alternative; the choice changes the picture, the video and the log
+    const choice=moves.length>1?`<div class="wk-swap" role="group" aria-label="${L('الحركة اللي بتسويها','The movement you will do')}">${moves.map(m=>`<button type="button" data-wk-swap="${id}" data-name="${escape(m.name)}" aria-pressed="${m.name===variant}"><bdi lang="en">${escape(m.name)}</bdi></button>`).join(`<span class="wk-or" aria-hidden="true">${L('أو','or')}</span>`)}</div>`
+      :english()?'':`<p class="wk-en"><bdi lang="en">${escape(variant)}</bdi></p>`;
     return `<article class="wk-stage${direction?` from-${direction}`:''}" data-wk-ex="${id}">
-      <p class="wk-count">${L(`التمرين ${current+1} من ${day.exercises.length}`,`Exercise ${current+1} of ${day.exercises.length}`)}</p>
       ${hero}
-      <div class="wk-name"><h2 tabindex="-1">${escape(english()?variant:ex.name)}</h2>${english()?'':`<p><bdi lang="en">${escape(variant)}</bdi></p>`}</div>
-      ${moves.length>1?`<div class="wk-swap" role="group" aria-label="${L('اختر الحركة اللي بتسويها','Pick the movement you will do')}">${moves.map((m,i)=>`<button type="button" data-wk-swap="${id}" data-name="${escape(m.name)}" aria-pressed="${m.name===variant}">${tile(ex,m,'wk-swap-tile')}<span><small>${i?L('البديل','Alternative'):L('من الكتاب','In the book')}</small><bdi lang="en">${escape(m.name)}</bdi></span></button>`).join('')}</div>`:''}
-      <dl class="wk-dose"><div><dt>${L('المجموعات','Sets')}</dt><dd>${ex.sets}</dd></div><div><dt>${ex.seconds?L('الثواني','Seconds'):L('التكرار','Reps')}</dt><dd dir="ltr">${reps}</dd></div><div><dt>${L('الراحة','Rest')}</dt><dd>${ex.restSeconds||90} ${L('ث','s')}</dd></div></dl>
+      <div class="wk-name"><p class="wk-count">${L(`التمرين ${current+1} من ${day.exercises.length}`,`Exercise ${current+1} of ${day.exercises.length}`)}</p><h2 tabindex="-1">${escape(english()?variant:ex.name)}</h2>${choice}</div>
       ${setsBlock(id)}
     </article>`;
   }
+  const dateShort=date=>new Intl.DateTimeFormat(english()?'en-GB':'ar-u-nu-latn-ca-gregory',{day:'numeric',month:'long'}).format(new Date(`${date}T12:00:00`));
   function setsBlock(id) {
-    const ex=data.exercises[id],timed=Boolean(ex.seconds),variant=variantOf(id),today=dayKey();
+    const ex=data.exercises[id],timed=Boolean(ex.seconds),variant=variantOf(id),today=dayKey(),rest=ex.restSeconds||90;
     const logged=dayLogs(today,state.program,selectedDay).filter(x=>x.exercise===id),before=previousSets(state.logs,id,variant,today);
     const rows=Array.from({length:ex.sets},(_,i)=>{
-      const log=logged.find(x=>x.setIndex===i),last=before[i];
-      const lastText=last?(timed?`${last.seconds} ${L('ث','s')}`:`${kilos(last.weight)} × ${last.reps}`):'—';
-      const second=timed?{name:'seconds',value:log?.seconds,hint:last?.seconds??ex.seconds[i]??''}:{name:'reps',value:log?.reps,hint:last?.reps??ex.printedReps?.[i]??''};
-      return `<div class="wk-row${log?' is-done':''}" data-wk-row="${id}" data-set="${i}"><span class="wk-n">${i+1}</span><span class="wk-last">${lastText}</span>
-        ${timed?'':`<input class="wk-in" name="weight" inputmode="decimal" autocomplete="off" enterkeyhint="next" value="${log?kilos(log.weight):''}" placeholder="${last?kilos(last.weight):''}" aria-label="${L(`الوزن بالكيلو، مجموعة ${i+1}`,`Weight in kg, set ${i+1}`)}">`}
-        <input class="wk-in${timed?' wk-wide':''}" name="${second.name}" inputmode="numeric" autocomplete="off" enterkeyhint="done" value="${second.value??''}" placeholder="${escape(second.hint)}" aria-label="${timed?L(`الثواني، مجموعة ${i+1}`,`Seconds, set ${i+1}`):L(`التكرارات، مجموعة ${i+1}`,`Reps, set ${i+1}`)}">
+      const log=logged.find(x=>x.setIndex===i),last=before[i],target=setTarget(ex,i);
+      // An empty box takes its faint number: last time's weight (else this workout's set before) and the set's target
+      const earlier=logged.find(x=>x.setIndex===i-1),weightHint=last?kilos(last.weight):earlier?kilos(earlier.weight):'';
+      const goal=timed?L(`${target} ثانية`,`${target} s`):L(`${target} تكرار`,`${target} reps`);
+      return `<div class="wk-row${log?' is-done':''}" data-wk-row="${id}" data-set="${i}">
+        <span class="wk-set"><b>${i+1}</b><span>${goal}</span></span>
+        ${timed?'':`<input class="wk-in" name="weight" inputmode="decimal" autocomplete="off" enterkeyhint="next" value="${log?kilos(log.weight):''}" placeholder="${weightHint}" aria-label="${L(`الوزن بالكيلو، المجموعة ${i+1}`,`Weight in kg, set ${i+1}`)}">`}
+        <input class="wk-in${timed?' wk-wide':''}" name="${timed?'seconds':'reps'}" inputmode="numeric" autocomplete="off" enterkeyhint="done" value="${log?(timed?log.seconds:log.reps):''}" placeholder="${escape(target??'')}" aria-label="${timed?L(`الثواني، المجموعة ${i+1}`,`Seconds, set ${i+1}`):L(`التكرار، المجموعة ${i+1}، المطلوب ${target}`,`Reps, set ${i+1}, aim for ${target}`)}">
         <button type="button" class="wk-tick" data-wk-tick aria-pressed="${Boolean(log)}" aria-label="${log?L(`ألغِ تسجيل المجموعة ${i+1}`,`Unlog set ${i+1}`):L(`سجّل المجموعة ${i+1}`,`Log set ${i+1}`)}">${tickIcon}</button></div>`;
     }).join('');
-    return `<div class="wk-sets" data-wk-sets="${id}"><div class="wk-row wk-head" aria-hidden="true"><span>#</span><span>${L('آخر مرة','Last time')}</span>${timed?`<span class="wk-wide">${L('ثانية','Sec')}</span>`:`<span>${L('كجم','kg')}</span><span>${L('تكرار','Reps')}</span>`}<span></span></div>${rows}</div>`;
+    const previous=Array.from({length:ex.sets},(_,i)=>before[i]),lastDate=previous.find(Boolean)?.date;
+    const lastLine=lastDate?`<p class="wk-note wk-note-last"><span>${L('آخر مرة','Last time')} · ${escape(dateShort(lastDate))}</span><span class="wk-last-sets">${previous.map(s=>`<bdi dir="ltr">${s?(timed?`${s.seconds}s`:`${kilos(s.weight)} × ${s.reps}`):'—'}</bdi>`).join('')}</span></p>`:'';
+    return `<div class="wk-sets" data-wk-sets="${id}">
+      <div class="wk-table">
+        <div class="wk-row wk-head" aria-hidden="true"><span>${L('المجموعة','Set')}</span>${timed?`<span class="wk-wide">${L('الثواني','Seconds')}</span>`:`<span>${L('الوزن، كجم','Weight, kg')}</span><span>${L('التكرار','Reps')}</span>`}<span></span></div>
+        ${rows}
+      </div>${lastLine}
+      <p class="wk-note">${L(`راحة ${rest} ثانية بعد كل مجموعة، والعداد يبدأ لحاله.`,`Rest ${rest} s after each set; the timer starts by itself.`)}</p>
+    </div>`;
   }
   function moveBar() {
     const day=theDay(),id=day.exercises[current],ready=doneSets(id)>=data.exercises[id].sets,nextId=day.exercises[current+1];
@@ -507,6 +559,11 @@ async function mountTraining() {
     if(target.dataset.wkStep){open(current+Number(target.dataset.wkStep));return;}
     if(target.dataset.wkList!==undefined){mode='list';render();window.scrollTo({top:0});return;}
     if(target.dataset.wkFinish!==undefined){finish();return;}
+    // The book's clip plays here; a new tab only if the browser has no dialog support
+    if(target.dataset.wkPlay){
+      if(!openPlayer(target.dataset.wkPlay)){const url=safeVideo(movementOf(target.dataset.wkPlay).video);if(url)window.open(url,'_blank','noopener');}
+      return;
+    }
     // The picture, its video and the logged movement follow the choice
     if(target.dataset.wkSwap){
       const id=target.dataset.wkSwap;
@@ -546,7 +603,7 @@ async function mountTraining() {
     renderProgress();
   });
   // Coming back to the tab on a new day opens that day's workout
-  window.addEventListener('mdaar:tab',event=>{tick();if(event.detail==='training'&&!state.active){closeStale();const day=suggestedDay(data,state);if(day!==selectedDay){selectedDay=day;mode='list';current=firstOpen();finished=null;render();}}});
+  window.addEventListener('mdaar:tab',event=>{closePlayer();tick();if(event.detail==='training'&&!state.active){closeStale();const day=suggestedDay(data,state);if(day!==selectedDay){selectedDay=day;mode='list';current=firstOpen();finished=null;render();}}});
   render();renderProgress();host.dataset.trainingReady='true';setInterval(tick,1000);
 }
 if (typeof document !== 'undefined') {

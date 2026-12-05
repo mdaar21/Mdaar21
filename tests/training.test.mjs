@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {validateSet,programmeDay,dayDistance,validDay,diarySummary,exerciseHistory,adherence,cleanState,suggestedDay,previousSets,workoutTotals,countAr,movements,safeVideo,cropBox} from '../public/assets/training.mjs';
+import {validateSet,programmeDay,dayDistance,validDay,diarySummary,exerciseHistory,adherence,cleanState,suggestedDay,previousSets,workoutTotals,countAr,movements,safeVideo,cropBox,videoId,videoPlayer,setTarget} from '../public/assets/training.mjs';
 const data=JSON.parse(await readFile(new URL('../public/data/training-programs.json',import.meta.url)));
 test('programs transcribe actual visible source pages without stale hidden layer exercises',()=>{
  assert.equal(data.programs['4'].days.filter(x=>!x.rest).length,4);
@@ -23,6 +23,33 @@ test('each picture opens the same video the book links to, and only YouTube link
   moves.forEach((m,i)=>{assert.equal(safeVideo(m.video),m.video);assert.deepEqual(m.crop,links[i].rectPercent.map(round));});
  }
  for(const bad of ['javascript:alert(1)','https://evil.example/youtube.com/x','https://youtube.com.evil.example/x','http://youtu.be/x',null])assert.equal(safeVideo(bad),null);
+});
+test('every book clip plays inside the app from YouTube’s privacy-enhanced player',async()=>{
+ for(const ex of Object.values(data.exercises)) for(const m of movements(ex)){
+  const player=videoPlayer(m.video);
+  assert.ok(player,`${ex.id} ${m.name}: the clip has a video id`);
+  assert.match(player.src,/^https:\/\/www\.youtube-nocookie\.com\/embed\/[\w-]{11}\?autoplay=1&playsinline=1&rel=0$/);
+  assert.equal(player.tall,m.video.includes('/shorts/'));
+ }
+ assert.equal(videoId('https://youtu.be/AbCdEfGhIjK?si=xyz'),'AbCdEfGhIjK');
+ assert.equal(videoId('https://youtube.com/shorts/AbCdEfGhIjK?feature=share'),'AbCdEfGhIjK');
+ assert.equal(videoId('https://www.youtube.com/watch?v=AbCdEfGhIjK&t=3'),'AbCdEfGhIjK');
+ assert.deepEqual(videoPlayer('https://youtube.com/shorts/AbCdEfGhIjK'),{id:'AbCdEfGhIjK',tall:true,src:'https://www.youtube-nocookie.com/embed/AbCdEfGhIjK?autoplay=1&playsinline=1&rel=0'});
+ for(const bad of ['https://youtu.be/short','https://youtu.be/AbCdEfGhIjKL','https://evil.example/AbCdEfGhIjK',null])assert.equal(videoPlayer(bad),null);
+ // The site's security policy has to allow exactly that player in a frame, and nothing else
+ const toml=await readFile(new URL('../netlify.toml',import.meta.url),'utf8'),csp=toml.match(/Content-Security-Policy = "([^"]+)"/)[1];
+ assert.match(csp,/(^|; )frame-src https:\/\/www\.youtube-nocookie\.com(;|$)/);
+ assert.match(csp,/frame-ancestors 'none'/);
+});
+test('each set has its own rep target: 12, then 10, then 8',()=>{
+ for(const ex of Object.values(data.exercises)){
+  if(ex.seconds)continue;
+  assert.deepEqual(ex.setReps,[12,10,8],ex.id);
+  assert.deepEqual([0,1,2].map(i=>setTarget(ex,i)),[12,10,8],ex.id);
+ }
+ assert.deepEqual([0,1,2].map(i=>setTarget(data.exercises.plank,i)),[45,60,90]);
+ assert.equal(setTarget({sets:4,setReps:[12,10,8]},3),8,'an extra set keeps the last target');
+ assert.equal(setTarget({sets:3,repRange:[8,12]},0),12,'older data falls back to the top of the range');
 });
 test('a picture is cut from its book card a little inside the printed frame',()=>{
  const box=cropBox([4,32,25,47],0.04);

@@ -3,7 +3,7 @@
   "source": "docs/source/protocoltraining-original.pdf",
   "transcription": "Visible rendered pages 9,11,12,15,17,23,25,28,30 cross-checked; hidden text layers contain obsolete prescriptions.",
   "reviewStatus": "Qualified exercise professional review pending; no medical or certification claim.",
-  "prescriptionNote": "Exercise pages visibly print 8·10·12 (RTL order ambiguous), overview prints 12·10·8. App displays 8–12 as a range rather than inventing per-set order. Plank prints 45s·60s·90s; adapt with a qualified coach.",
+  "prescriptionNote": "Exercise pages visibly print 8·10·12 (read right to left) and the overview prints 12·10·8. The owner confirmed on 2026-12-05 that set 1 is 12 reps, set 2 is 10 and set 3 is 8; setReps holds that order. Plank prints 45s·60s·90s; adapt with a qualified coach.",
   "exercises": {
     "chest-press": {
       "id": "chest-press",
@@ -20,6 +20,11 @@
         8,
         10,
         12
+      ],
+      "setReps": [
+        12,
+        10,
+        8
       ],
       "restSeconds": 90,
       "rirRange": [
@@ -72,6 +77,11 @@
         10,
         12
       ],
+      "setReps": [
+        12,
+        10,
+        8
+      ],
       "restSeconds": 90,
       "rirRange": [
         1,
@@ -122,6 +132,11 @@
         8,
         10,
         12
+      ],
+      "setReps": [
+        12,
+        10,
+        8
       ],
       "restSeconds": 90,
       "rirRange": [
@@ -174,6 +189,11 @@
         10,
         12
       ],
+      "setReps": [
+        12,
+        10,
+        8
+      ],
       "restSeconds": 90,
       "rirRange": [
         1,
@@ -224,6 +244,11 @@
         8,
         10,
         12
+      ],
+      "setReps": [
+        12,
+        10,
+        8
       ],
       "restSeconds": 90,
       "rirRange": [
@@ -276,6 +301,11 @@
         10,
         12
       ],
+      "setReps": [
+        12,
+        10,
+        8
+      ],
       "restSeconds": 90,
       "rirRange": [
         1,
@@ -327,6 +357,11 @@
         10,
         12
       ],
+      "setReps": [
+        12,
+        10,
+        8
+      ],
       "restSeconds": 90,
       "rirRange": [
         1,
@@ -364,6 +399,11 @@
         8,
         10,
         12
+      ],
+      "setReps": [
+        12,
+        10,
+        8
       ],
       "restSeconds": 90,
       "rirRange": [
@@ -416,6 +456,11 @@
         10,
         12
       ],
+      "setReps": [
+        12,
+        10,
+        8
+      ],
       "restSeconds": 90,
       "rirRange": [
         1,
@@ -466,6 +511,11 @@
         8,
         10,
         12
+      ],
+      "setReps": [
+        12,
+        10,
+        8
       ],
       "restSeconds": 90,
       "rirRange": [
@@ -518,6 +568,11 @@
         10,
         12
       ],
+      "setReps": [
+        12,
+        10,
+        8
+      ],
       "restSeconds": 90,
       "rirRange": [
         1,
@@ -568,6 +623,11 @@
         8,
         10,
         12
+      ],
+      "setReps": [
+        12,
+        10,
+        8
       ],
       "restSeconds": 90,
       "rirRange": [
@@ -620,6 +680,11 @@
         10,
         12
       ],
+      "setReps": [
+        12,
+        10,
+        8
+      ],
       "restSeconds": 90,
       "rirRange": [
         1,
@@ -671,6 +736,11 @@
         10,
         12
       ],
+      "setReps": [
+        12,
+        10,
+        8
+      ],
       "restSeconds": 90,
       "rirRange": [
         1,
@@ -709,6 +779,11 @@
         10,
         12
       ],
+      "setReps": [
+        12,
+        10,
+        8
+      ],
       "restSeconds": 90,
       "rirRange": [
         1,
@@ -746,6 +821,11 @@
         8,
         10,
         12
+      ],
+      "setReps": [
+        12,
+        10,
+        8
       ],
       "restSeconds": 90,
       "rirRange": [
@@ -798,6 +878,11 @@
         10,
         12
       ],
+      "setReps": [
+        12,
+        10,
+        8
+      ],
       "restSeconds": 90,
       "rirRange": [
         1,
@@ -835,6 +920,11 @@
         8,
         10,
         12
+      ],
+      "setReps": [
+        12,
+        10,
+        8
       ],
       "restSeconds": 90,
       "rirRange": [
@@ -874,6 +964,11 @@
         10,
         12
       ],
+      "setReps": [
+        12,
+        10,
+        8
+      ],
       "restSeconds": 90,
       "rirRange": [
         1,
@@ -912,6 +1007,11 @@
         10,
         12
       ],
+      "setReps": [
+        12,
+        10,
+        8
+      ],
       "restSeconds": 90,
       "rirRange": [
         1,
@@ -949,6 +1049,11 @@
         8,
         10,
         12
+      ],
+      "setReps": [
+        12,
+        10,
+        8
       ],
       "restSeconds": 90,
       "rirRange": [
@@ -1000,6 +1105,11 @@
         8,
         10,
         12
+      ],
+      "setReps": [
+        12,
+        10,
+        8
       ],
       "restSeconds": 90,
       "rirRange": [
@@ -1088,6 +1198,11 @@
         10,
         12
       ],
+      "setReps": [
+        12,
+        10,
+        8
+      ],
       "restSeconds": 90,
       "rirRange": [
         1,
@@ -1125,6 +1240,11 @@
         8,
         10,
         12
+      ],
+      "setReps": [
+        12,
+        10,
+        8
       ],
       "restSeconds": 90,
       "rirRange": [
@@ -1177,6 +1297,11 @@
         10,
         12
       ],
+      "setReps": [
+        12,
+        10,
+        8
+      ],
       "restSeconds": 90,
       "rirRange": [
         1,
@@ -1214,6 +1339,11 @@
         8,
         10,
         12
+      ],
+      "setReps": [
+        12,
+        10,
+        8
       ],
       "restSeconds": 90,
       "rirRange": [
