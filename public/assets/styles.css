@@ -627,6 +627,10 @@ div.wk-hero{cursor:default}
 .ai-row:disabled{opacity:.6;cursor:progress}
 .label-entry{background:none;border:0;padding:6px 0;min-height:36px;color:var(--gold);font:inherit;font-weight:700;text-decoration:underline;text-underline-offset:4px;cursor:pointer}
 .aic a{color:var(--gold)}
+/* Other real labels of the same name, closed until asked for */
+.alts{margin:6px 0 10px;border-top:1px solid var(--line);padding-top:6px}.alts summary{cursor:pointer;min-height:40px;display:flex;align-items:center;color:var(--gold);font-weight:700;font-size:.9rem}
+.alt{display:grid;gap:2px;width:100%;margin:6px 0 0;padding:10px 14px;border:1px solid var(--line);border-radius:14px;background:var(--ink);color:var(--text);font:inherit;text-align:start;cursor:pointer}
+.alt b{font-weight:600;font-size:.92rem}.alt span{color:var(--muted);font-size:.8rem}.alt:hover,.alt:focus-visible{border-color:var(--gold)}
 .app-sheet select{background:#1d1b17;color:var(--text);border:1px solid var(--line);padding:0 12px;font:inherit;font-size:.9rem;color-scheme:dark}
 .dish-hint{margin:12px 2px 0;font-size:.74rem;color:var(--muted);line-height:1.7}
 .app-sheet button:focus-visible,.app-sheet input:focus-visible,.app-sheet select:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
