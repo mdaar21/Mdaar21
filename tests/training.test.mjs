@@ -1,8 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {validateSet,programmeDay,dayDistance,validDay,diarySummary,exerciseHistory,adherence,cleanState,suggestedDay,previousSets,workoutTotals,countAr,movements,safeVideo,cropBox,videoId,videoPlayer,setTarget} from '../public/assets/training.mjs';
+import {validateSet,programmeDay,dayDistance,validDay,diarySummary,exerciseHistory,adherence,cleanState,suggestedDay,previousSets,workoutTotals,countAr,movements,safeVideo,safePicture,cropBox,videoId,videoPlayer,setTarget} from '../public/assets/training.mjs';
 const data=JSON.parse(await readFile(new URL('../public/data/training-programs.json',import.meta.url)));
+test('exercise pictures show both here and on the published site under /Mdaar21/',()=>{
+ for(const ex of Object.values(data.exercises)){
+  assert.equal(safePicture(ex.image.src),ex.image.src,ex.id);
+  // The Pages build puts the site folder in front of every local path
+  const published=ex.image.src.replace(/^\//,'/Mdaar21/');
+  assert.equal(safePicture(published),published,`${ex.id} after publishing`);
+ }
+ for(const bad of ['https://evil.example/assets/exercises/x.png','//evil.example/assets/exercises/x.png','/a/b/assets/exercises/x.png','/assets/exercises/../x.png','/assets/exercises/x.svg',null])assert.equal(safePicture(bad),null,String(bad));
+});
 test('programs transcribe actual visible source pages without stale hidden layer exercises',()=>{
  assert.equal(data.programs['4'].days.filter(x=>!x.rest).length,4);
  assert.equal(data.programs['5'].days.filter(x=>!x.rest).length,5);

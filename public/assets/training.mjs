@@ -129,6 +129,8 @@ export function movements(ex) {
   return [{name:ex.en,video:ex.video,crop:ex.image?.crop},...ex.alternatives.map(a=>({name:a.name,video:a.video,crop:a.crop}))];
 }
 /** Only plain YouTube links are opened. */
+/** An exercise picture from the app's own folder. The published site lives under /Mdaar21/, so that prefix is allowed. */
+export const safePicture = src => typeof src==='string'&&/^(?:\/[A-Za-z0-9_-]+)?\/assets\/exercises\/[a-z0-9-]+\.png$/.test(src)?src:null;
 export const safeVideo = url => typeof url==='string'&&/^https:\/\/(www\.)?(youtu\.be|youtube\.com)\/[\w\-/?=&.%]+$/.test(url)?url:null;
 /** The YouTube video id in a book link, or null. */
 export function videoId(url) {
@@ -307,7 +309,7 @@ async function mountTraining() {
   // One drawing cut from the book card. The card stays as it is; only the frame around it changes.
   function tile(ex,move,className,alt='',inset=.03) {
     const src=ex.image?.src,box=cropBox(move?.crop,inset,ex.image?.width,ex.image?.height);
-    if(!box||!/^\/assets\/exercises\/[a-z0-9-]+\.png$/.test(src||''))return `<span class="wk-tile ${className} is-empty" aria-hidden="true"></span>`;
+    if(!box||!safePicture(src))return `<span class="wk-tile ${className} is-empty" aria-hidden="true"></span>`;
     const f=value=>value.toFixed(3);
     return `<span class="wk-tile ${className}" style="--x:${f(box.x)};--y:${f(box.y)};--w:${f(box.w)};--h:${f(box.h)};aspect-ratio:${box.ratio.toFixed(4)}"><img src="${escape(src)}" width="${ex.image.width}" height="${ex.image.height}" alt="${escape(alt)}" decoding="async"></span>`;
   }

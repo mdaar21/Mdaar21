@@ -62,7 +62,7 @@ def build(output, base, service_origin='', measurement_id=None):
             text = text.replace('href="/"', f'href="{base}"')
         if path.name == 'sw.js':
             text = text.replace("['/',", f"['{base}',")
-            text = text.replace('mdaar-public-v15', 'mdaar-pages-v7')
+            text = text.replace('mdaar-public-v16', 'mdaar-pages-v8')
             text = text.replace("key.startsWith('mdaar-public-')", "(key.startsWith('mdaar-public-') || key.startsWith('mdaar-pages-'))")
         path.write_text(text)
     manifest_path = output / 'manifest.webmanifest'
