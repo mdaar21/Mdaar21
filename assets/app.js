@@ -3,7 +3,7 @@ import {serviceOrigin,askRemote,clearRemoteSession} from "./remote-service.mjs";
 import {normalizeNumber,parseNumber,calculateTarget,safeDiary,safeWeights,safeTarget,finiteNutrient} from "./core.mjs";
 import {hasGrams,openDish,validParts,registerFoods,extraParts,PARTS} from "./dishes.mjs";
 import {search,matches} from "./food-search.mjs";
-import {findLabel} from "./label-lookup.mjs";
+import {findLabels,findBarcode,barcodeOf} from "./label-lookup.mjs";
 
 const remoteOrigin=serviceOrigin();
 const serviceAvailable=Boolean(remoteOrigin)||document.querySelector('meta[name="mdaar-hosting"]')?.content!=="static";
@@ -285,6 +285,8 @@ const recipeRow=x=>row(recipeName(x),tt(`وصفة · حصة واحدة · ${x.mi
 // Typing searches everything: favourites, foods you logged before, the food list, dish parts and recipes.
 // The last row always offers «احسبها مع مدار» for anything that is still missing.
 function searchRows(s){
+ // A barcode goes straight to the product's own label
+ if(barcodeOf(s))return `<button type="button" class="ai-row aib" id="aib" data-ai><b>✦ ${tt(`دوّر الباركود ${esc(s)} في ملصقات المنتجات`,`Look up barcode ${esc(s)} on product labels`)}</b><small>${tt("الأرقام من ملصق المنتج نفسه في Open Food Facts","The numbers from the product's own label on Open Food Facts")}</small></button>`;
  const favHits=fav.map((x,i)=>[x,i]).filter(([x])=>matches(s,x.n)),known=new Set(FOODS.map(x=>x.n));
  recentList=search(recentFoods(300).filter(x=>!known.has(x.n)),s,x=>x.n,5);
  const book=window.MdaarNutrition?.recipes||[];
@@ -304,7 +306,7 @@ else if(fcat==="المفضلة")h=fav.map((x,i)=>[x,i]).filter(([x])=>!s||matche
 }
 else h=FOODS.filter(x=>(fcat==="all"||CM[x.n]===fcat)&&(ft==="all"||(ft==="g")===GULF.has(x.n))).map(foodRow).join("");
 $("fres").innerHTML=h||`<div class="msg">${tt("ما فيه شي هنا للحين.","Nothing here yet.")}</div>`}
-$("q").addEventListener("input",()=>{if(!aiPending&&$("ai").firstChild){$("ai").replaceChildren();AF=null}fr()});
+$("q").addEventListener("input",()=>{if(!aiPending&&$("ai").firstChild){$("ai").replaceChildren();AF=null;PR=null}fr()});
 $("chips").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;fcat=b.dataset.c;document.querySelectorAll("#chips button").forEach(x=>x.classList.toggle("on",x===b));$("orig").hidden=["recent","المفضلة","وصفات"].includes(fcat);fr()});
 $("add-open").addEventListener("click",()=>{const panel=$("add-panel"),open=panel.hidden;panel.hidden=!open;$("add-open").setAttribute("aria-expanded",String(open));if(open){fr();$("q").focus()}});
 // Yesterday's food, copied into today with the same meals and amounts
@@ -386,7 +388,7 @@ async function ask(q){
   if(!j.data||typeof j.data!=="object")throw{code:"srv",detail:"صيغة الاستجابة غير صالحة"};return j.data;
  }finally{clearTimeout(timeout);if(epoch===aiEpoch){aiPending=false;aiController=null;setAIBusy(false)}}
 }
-function resetAIState(){aiEpoch++;aiController?.abort();aiController=null;aiPending=false;setAIBusy(false);AF=null;for(const id of ["ai","airec","wrp","training-ai-answer"]){$(id)?.replaceChildren()}window.dispatchEvent(new Event("mdaar:ai-reset"))}
+function resetAIState(){aiEpoch++;aiController?.abort();aiController=null;aiPending=false;setAIBusy(false);AF=null;PR=null;for(const id of ["ai","airec","wrp","training-ai-answer"]){$(id)?.replaceChildren()}window.dispatchEvent(new Event("mdaar:ai-reset"))}
 
 const aiErrorDetails={generation_too_large:"الطلب يتجاوز سعة التوليد المتاحة. اختصر تفاصيله ثم أعد المحاولة.",service_unconfigured:"خدمة مدار لم تُفعّل بعد.",auth_unconfigured:"خدمة الدخول لم تُفعّل بعد.",auth_required:"تعذر بدء جلسة مدار؛ حاول مجدداً.",rate_limit_unavailable:"الخدمة متوقفة مؤقتاً للحفاظ على حدود الاستخدام؛ حاول لاحقاً.",payload_too_large:"الطلب أكبر من الحجم المسموح.",origin_not_allowed:"تعذر التحقق من مصدر الطلب؛ افتح الموقع مباشرة وحاول مجدداً.",invalid_ai_response:"استجابة مدار غير قابلة للاستخدام؛ أعد المحاولة.",ai_unavailable:"خدمة مدار غير متاحة مؤقتاً. حاول لاحقاً."};
 const eM=e=>{const detail=e?.detail?(aiErrorDetails[e.detail]||(/^[a-z_]+$/.test(e.detail)?"تعذر معالجة الطلب حالياً.":e.detail)):"";return '<div class="msg" role="alert">'+(e?.code==="cancelled"?"أُلغي الطلب ولم تُحفظ نتيجته.":e?.code==="auth"?(aiPublicAccess?"تعذر بدء جلسة مدار؛ حاول مجدداً.":"أدخل رمز الدعوة من الإعدادات لاستخدام مدار."):e?.code==="rate_limited"?"وصلت حد الاستخدام المتاح حالياً. انتظر قليلاً ثم أعد المحاولة.":e?.code==="timeout"?"استغرق إعداد الرد وقتاً طويلاً. أعد المحاولة.":e?.code==="net"?"ما فيه اتصال بالإنترنت أو بالخدمة، جرّب مرة ثانية.":"تعذر إكمال الطلب حالياً. حاول مجدداً.")+(detail?" <small>"+esc(detail)+"</small>":"")+"</div>"};
@@ -395,30 +397,49 @@ const N=v=>{const n=parseNumber(v);return Number.isFinite(n)?Math.min(100000,Mat
 let AF=null;
 // A ready-made product (a brand from the shop, a bakery, a restaurant) stays one item at its usual piece or pack;
 // only a dish is split into its parts. Brand names are not ingredients (لوزين is a bakery, not almonds).
-const FOODQ=s=>'أنت خبير تغذية تعرف الأكل والمنتجات في السوق السعودي والخليجي. المستخدم كتب: "'+s+'" (ممكن فيها خطأ إملائي أو كتابة عامية).\nحدّد نوعها أول:\n- "product": منتج جاهز له ماركة أو شركة (من البقالة أو مخبز تجاري: بسكويت، شيبس، شوكولاتة، كيك مغلف، مشروب، ألبان، آيسكريم...) أو وجبة من مطعم معروف. انتبه للماركات المعروفة بالسعودية والخليج، مثل: المراعي، لوزين (L\'usine، مخبوزات المراعي: خبز وكرواسون وكيك ومعجنات)، 7DAYS، نادك، الصافي دانون، البيك، كودو، هرفي، ماكدونالدز. اسم الماركة مو مكوّن (لوزين ماركة مو لوز).\n- "dish": طبق يتسوّى بالبيت أو المطعم بدون ماركة.\n- "food": أكلة مفردة (فاكهة، رز، صدر دجاج، تمر...).\nللمنتج: لا تفككه لمكونات. رجّع مكوّن واحد هو المنتج نفسه بالحبة أو العبوة الفردية اللي تنباع عادة (مو العبوة العائلية)، وزنها بالجرام أو مل للمشروب، وقيمها مثل ملصقها الغذائي. "sure":true بس إذا تعرف هذا المنتج نفسه وقيمه، وإلا أعط أقرب منتج مشابه و"sure":false.\nللطبق: قسّمه لمكوناته الأساسية (مثلاً الكبسة: رز، دجاج، سلطة وصلصة) بكميات واقعية للحصة المعتادة.\nللأكلة المفردة: مكوّن واحد بحصتها المعتادة.\nاكتب الاسم مثل ما يعرفه الناس، وصحح الإملاء بس (مثلاً تصبيره ← تصبيرة).\nأرجع JSON فقط: {"kind":"product أو dish أو food","name":"الاسم","brand":"الماركة بالإنجليزي مثل Almarai، أو فاضي","en":"للمنتج: اسمه بالإنجليزي مع الماركة مثل Almarai Laban Full Fat، وإلا فاضي","sure":true أو false,"note":"جملة قصيرة: وش هو وحجم الحبة أو العبوة","components":[{"n":"المكوّن","a":الكمية رقم,"u":"جم أو مل","k":سعرات هذي الكمية,"p":بروتين جم,"c":كارب جم,"f":دهون جم}]}. القيم للكمية المذكورة لا لكل 100 جم.';
+const FOODQ=s=>'أنت خبير تغذية تعرف الأكل والمنتجات في السوق السعودي والخليجي. المستخدم كتب: "'+s+'" (ممكن فيها خطأ إملائي أو كتابة عامية).\nحدّد نوعها أول:\n- "product": منتج جاهز له ماركة أو شركة (من البقالة أو مخبز تجاري: بسكويت، شيبس، شوكولاتة، كيك مغلف، مشروب، ألبان، آيسكريم...) أو وجبة من مطعم معروف. انتبه للماركات المعروفة بالسعودية والخليج، مثل: المراعي، لوزين (L\'usine، مخبوزات المراعي: خبز وكرواسون وكيك ومعجنات)، 7DAYS، نادك، الصافي دانون، البيك، كودو، هرفي، ماكدونالدز. اسم الماركة مو مكوّن (لوزين ماركة مو لوز). وانتبه للتسميات المحلية: اللبن مشروب لبن رائب (laban) مو حليب (milk)، والزبادي yoghurt.\n- "dish": طبق يتسوّى بالبيت أو المطعم بدون ماركة.\n- "food": أكلة مفردة (فاكهة، رز، صدر دجاج، تمر...).\nللمنتج: لا تفككه لمكونات. رجّع مكوّن واحد هو المنتج نفسه بالحبة أو العبوة الفردية اللي تنباع عادة (مو العبوة العائلية)، وزنها بالجرام أو مل للمشروب، وقيمها مثل ملصقها الغذائي. "sure":true بس إذا تعرف هذا المنتج نفسه وقيمه، وإلا أعط أقرب منتج مشابه و"sure":false.\nللطبق: قسّمه لمكوناته الأساسية (مثلاً الكبسة: رز، دجاج، سلطة وصلصة) بكميات واقعية للحصة المعتادة.\nللأكلة المفردة: مكوّن واحد بحصتها المعتادة.\nاكتب الاسم مثل ما يعرفه الناس، وصحح الإملاء بس (مثلاً تصبيره ← تصبيرة).\nأرجع JSON فقط: {"kind":"product أو dish أو food","name":"الاسم","brand":"الماركة بالإنجليزي مثل Almarai، أو فاضي","brand_ar":"الماركة بالعربي مثل المراعي، أو فاضي","en":"للمنتج: اسمه بالإنجليزي مع الماركة مثل Almarai Laban Full Fat، وإلا فاضي","search":"للمنتج: الماركة ونوع المنتج بكلمتين أو ثلاث بالإنجليزي مثل Almarai laban، وإلا فاضي","sure":true أو false,"note":"جملة قصيرة: وش هو وحجم الحبة أو العبوة","components":[{"n":"المكوّن","a":الكمية رقم,"u":"جم أو مل","k":سعرات هذي الكمية,"p":بروتين جم,"c":كارب جم,"f":دهون جم}]}. القيم للكمية المذكورة لا لكل 100 جم.';
 const fa=i=>Math.min(5000,N($("ca"+i).value));
 function tot(){const t=[0,0,0,0];AF.cs.forEach((c,i)=>{const a=fa(i);t[0]+=c.k*a;t[1]+=c.p*a;t[2]+=c.c*a;t[3]+=c.f*a});return t}
 const cmt=()=>AF.cs.map((c,i)=>c.n+" "+Math.round(fa(i))+" "+c.u).join(" + ");
 function afUp(){const t=tot();AF.cs.forEach((c,i)=>$("ck"+i).textContent=fmt(c.k*fa(i)));$("akk").textContent=fmt(t[0]);$("amc").innerHTML=MAC(t[1],t[2],t[3])}
+// The real labels found for the product on screen: {r: Mdaar's reading of it, options, cur: the one shown}
+let PR=null;
+const labelsCount=n=>n===2?"ملصقين":n<=10?n+" ملصقات":n+" ملصق";
+// One label as a card: its single pack when the label says it, else its serving, else Mdaar's usual piece
+function fromLabel(r,o,i){const c=r.components?.[0]||{},u=o.size?.u||o.unit||(c.u==="مل"?"مل":"جم"),a=o.size?.a||o.serving||N(c.a)||100,x=a/100,L=o.label;
+ return {kind:"product",name:i?o.name:(r.name||o.name),label:o.name,count:o.count,note:o.size?(u==="مل"?"العبوة ":"الحبة ")+a+" "+u:o.serving?"حصة الملصق "+a+" "+u:String(r.note||""),
+  components:[{n:o.name,a,u,k:L.k*x,p:L.p*x,c:L.c*x,f:L.f*x}]}}
+// Other real labels close to the name, for when the first is not the person's exact product
+const altList=()=>PR&&PR.options.length>1?'<details class="alts"><summary>مو نفس منتجك؟</summary>'+PR.options.map((o,i)=>i===PR.cur?"":'<button type="button" class="alt" data-alt="'+i+'"><b>'+esc(o.name)+'</b><span>'+fmt(o.label.k)+' سعرة لكل 100 '+(o.unit||"جم")+(o.size?" · "+(o.size.u==="مل"?"عبوة ":"حبة ")+o.size.a+" "+(o.size.u||"جم"):"")+'</span></button>').join("")+'</details>':"";
 // Where the numbers come from: a real label, Mdaar's knowledge of the product, or an estimate of a dish
-const labelNote=(r,label)=>label?'<p class="unit">من ملصق «'+esc(label)+'» في <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a>، محسوبة على وزن '+(AF.cs[0].u==="مل"?"العبوة":"الحبة")+'. تقدر تعدّل الوزن.</p>'
- :r.kind==="product"?'<p class="unit">'+(r.sure===true?"ما لقينا ملصقه، فهذي أرقام تقريبية من معرفة مدار.":"ما أعرف هذا المنتج بالضبط، فهذي أرقام منتج مشابه.")+' <button type="button" class="label-entry" data-label-entry>معك العبوة؟ اكتب أرقام الملصق</button></p>':'';
+const labelNote=(r,label)=>label?'<p class="unit">من ملصق «'+esc(label)+'» في <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a>'+(r.count>1?"، وتطابقت أرقامه في "+labelsCount(r.count):"")+'. تقدر تعدّل الكمية.</p>'+altList()
+ :r.kind==="product"?'<p class="unit">'+(r.sure===true?"ما لقينا ملصقه، فهذي أرقام تقريبية من معرفة مدار.":"ما أعرف هذا المنتج بالضبط، فهذي أرقام منتج مشابه.")+' للرقم الدقيق اكتب رقم الباركود اللي تحت خطوط العبوة في خانة البحث. <button type="button" class="label-entry" data-label-entry>أو اكتب أرقام الملصق</button></p>':'';
 function showFood(r){if(!r||!Array.isArray(r.components)||!r.components.length)throw 0;
 const product=r.kind==="product",label=product&&typeof r.label==="string"?r.label:"",bd=label?"✦ من ملصق المنتج":product?"✦ منتج جاهز · تقدير مدار":"✦ نتيجة مدار";
 AF={name:r.name||"أكلة",cs:r.components.map(c=>{const a=N(c.a)||1,pp=N(c.p),cc=N(c.c),ff=N(c.f),ke=4*pp+4*cc+9*ff;let kk=N(c.k);if(ke>5&&(kk<=0||Math.abs(kk-ke)/ke>.2))kk=ke;return{n:c.n||"مكون",u:c.u==="مل"?"مل":"جم",a:a,k:kk/a,p:pp/a,c:cc/a,f:ff/a}})};
 $("ai").innerHTML='<div class="aic"><span class="bd">'+bd+'</span>'+'<h4>'+esc(AF.name)+'</h4><p class="unit">'+esc(r.note||"")+'</p>'+labelNote(r,label)+AF.cs.map((c,i)=>'<div class="ing"><span style="flex:1">'+esc(c.n)+'</span><input id="ca'+i+'" type="text" inputmode="decimal" min="0" step="5" value="'+Math.round(c.a)+'" aria-label="كمية '+esc(c.n)+'"><b>'+c.u+'</b><span class="unit" style="min-width:70px;text-align:end"><b id="ck'+i+'"></b> سعرة</span></div>').join("")+'<div class="fk" style="text-align:start;margin-top:10px"><strong id="akk" style="display:inline"></strong> <small>سعرة للوجبة كاملة</small></div><div class="mcs" id="amc"></div><p class="unit">'+(label?"القيم من الملصق، والوزن تقدر تعدّله قبل الحفظ.":"تقدير مدار تقريبي وغير مؤكد. صحّح المكونات والأوزان قبل الحفظ.")+'</p><div class="gr"><select id="aml" aria-label="الوجبة">'+MS()+'</select><button class="mini" id="aadd" type="button">أضف لدفتري</button><button class="mini g" id="afav" type="button">⭐ احفظ للمفضلة</button></div></div>';afUp()}
 async function aiFood(){const s=$("q").value.trim(),more=$("ai").closest("details");if(more)more.open=true;if(!s){$("ai").innerHTML='<div class="msg">اكتب اسم الأكلة أول.</div>';return}
-$("ai").innerHTML=LD;$("ai").scrollIntoView({block:"nearest",behavior:"smooth"});try{const epoch=aiEpoch;let r=await ask(FOODQ(s));
- // A product gets its real label when Open Food Facts has one; its usual piece or pack stays the weight
- if(r?.kind==="product"&&Array.isArray(r.components)&&r.components.length){const c=r.components[0],found=await findLabel([r.en,s,r.name],typeof r.brand==="string"?r.brand:"");
+$("ai").innerHTML=LD;$("ai").scrollIntoView({block:"nearest",behavior:"smooth"});PR=null;
+ // A barcode is the exact product: its label straight from Open Food Facts, with no question to Mdaar
+ if(barcodeOf(s)){await barcodeFood(s);return}
+ try{const epoch=aiEpoch;let r=await ask(FOODQ(s));
+ // A product gets its real label when Open Food Facts has one, checked across every entry of it; its pack stays the amount
+ if(r?.kind==="product"&&Array.isArray(r.components)&&r.components.length){const text=x=>typeof x==="string"?x:"",options=await findLabels([s,text(r.en),text(r.search),text(r.name)],[text(r.brand),text(r.brand_ar)]);
   if(epoch!==aiEpoch||$("q").value.trim()!==s)return;
-  if(found){const a=found.serving||N(c.a)||100,x=a/100,L=found.label,u=c.u==="مل"?"مل":"جم";r={...r,label:found.name||String(r.name||s),note:found.serving?"حصة الملصق "+a+" "+u:r.note,components:[{n:r.name||c.n,a,u:c.u==="مل"?"مل":"جم",k:L.k*x,p:L.p*x,c:L.c*x,f:L.f*x}]}}}
+  if(options.length){PR={r,options,cur:0};r=fromLabel(r,options[0],0)}}
  showFood(r)}catch(e){$("ai").innerHTML=eM(e)}$("ai").scrollIntoView({block:"nearest",behavior:"smooth"})}
+async function barcodeFood(s){const epoch=aiEpoch,found=await findBarcode(s);
+ if(epoch!==aiEpoch||$("q").value.trim()!==s)return;
+ if(found?.option){PR={r:{name:found.name},options:[found.option],cur:0};showFood(fromLabel(PR.r,found.option,0))}
+ else $("ai").innerHTML='<div class="msg">'+(found?'لقينا «'+esc(found.name)+'» بس ملصقه ناقص في Open Food Facts. <button type="button" class="label-entry" data-label-entry data-name="'+esc(found.name)+'">اكتب أرقام الملصق</button>':"ما لقينا هذا الباركود في Open Food Facts. اكتب اسم المنتج بدل الرقم، أو أرقام الملصق بنفسك.")+'</div>';
+ $("ai").scrollIntoView({block:"nearest",behavior:"smooth"})}
 $("q").addEventListener("keydown",e=>{if(e.key==="Enter"&&!$("fres").querySelector(".fr")){e.preventDefault();aiFood()}});
 $("ai").addEventListener("input",e=>{if(AF&&e.target.id&&e.target.id.startsWith("ca"))afUp()});
-$("ai").addEventListener("click",e=>{const a=e.target.closest("#aadd"),v=e.target.closest("#afav");if(!AF)return;
-if(e.target.closest("[data-label-entry]")){const manual=$("manual-food").closest("details");for(const d of [manual?.parentElement?.closest("details"),manual])if(d)d.open=true;
- $("manual-name").value=AF.name;$("manual-grams").value=String(Math.round(fa(0)));manual?.scrollIntoView({block:"center",behavior:"smooth"});$("manual-k").focus({preventScroll:true});return}
+$("ai").addEventListener("click",e=>{const a=e.target.closest("#aadd"),v=e.target.closest("#afav"),entry=e.target.closest("[data-label-entry]"),alt=e.target.closest("[data-alt]");
+if(entry){const manual=$("manual-food").closest("details");for(const d of [manual?.parentElement?.closest("details"),manual])if(d)d.open=true;
+ $("manual-name").value=entry.dataset.name||AF?.name||"";if(AF)$("manual-grams").value=String(Math.round(fa(0)));manual?.scrollIntoView({block:"center",behavior:"smooth"});$("manual-k").focus({preventScroll:true});return}
+if(alt&&PR?.options[+alt.dataset.alt]){PR.cur=+alt.dataset.alt;showFood(fromLabel(PR.r,PR.options[PR.cur],PR.cur));$("ai").scrollIntoView({block:"nearest",behavior:"smooth"});return}
+if(!AF)return;
 if(a){const saved=addCustom(AF.name,"وجبة",tot(),1,$("aml").value,cmt());rd();if(saved)a.textContent="انضافت ✓"}
 if(v){fav.push({n:AF.name,cm:cmt(),b:tot()});if(sv("mdaar_f",fav))v.textContent="تحفظت ⭐"}});
 $("ai-examples").addEventListener("click",e=>{const b=e.target.closest("[data-ex]");if(b){$("q").value=b.dataset.ex;fr();aiFood()}});
@@ -484,7 +505,7 @@ Object.assign(translations,{
 "سعرة حرارية باليوم":"kcal per day","الحرق الأساسي (BMR)":"Basal metabolic rate (BMR)","إجمالي الحرق مع نشاطك":"Estimated daily energy expenditure",
 "دوّن كل اللي تاكله وشوف كم باقي لك من سعراتك وماكروزك.":"Log your food and see your remaining calories and macros.",
 "وجبات رئيسية":"Main meals","نشويات":"Starches","ألبان ودهون":"Dairy & fats","فواكه وخضار":"Fruit & vegetables","مشروبات":"Drinks","حلويات وسناك":"Desserts & snacks","وصفات":"Recipes","⭐ المفضلة":"★ Favorites",
-"اكتب أي أكلة أو منتج في البحث فوق. إذا ما كانت بقائمتنا اضغط «احسب مع مدار» في آخر النتائج: الطبق يتقسم لمكوناته بالجرام، ومنتج البقالة يجيك بملصقه إذا لقيناه. جرّب:":"Type any food or product in the search above. If it is not in our list, choose “Estimate with Mdaar” at the end of the results: a dish is split into its parts in grams, and a shop product comes with its label when we find it. Try:",
+"اكتب أي أكلة أو منتج في البحث فوق. إذا ما كانت بقائمتنا اضغط «احسب مع مدار» في آخر النتائج: الطبق يتقسم لمكوناته بالجرام، ومنتج البقالة يجيك بملصقه الحقيقي. وأدق شي للمنتج تكتب رقم الباركود اللي تحت خطوط العبوة. جرّب:":"Type any food or product in the search above. If it is not in our list, choose “Estimate with Mdaar” at the end of the results: a dish is split into its parts in grams, and a shop product comes with its real label. For a product, the barcode number under the stripes is the most exact. Try:",
 "قاعدة الأطعمة الأصلية قيمها تقريبية وتنتظر توثيق المصادر. راجع الملصق الغذائي عند توفره.":"The original food database contains approximate values awaiting source verification. Use the food label when available.",
 "أدخل القيم لكل 100 جم من الملصق؛ نحسب حصتك بالجرام.":"Enter label values per 100 g; we calculate your portion in grams.",
 "توزيع جاهز على 4 وجبات يقارب سعراتك وهدفك. غيّر أي وجبة، وأضفها لدفترك بضغطة.":"Explore four daily meal ideas. Swap a meal and add it to your diary. Targets and values remain estimates.",

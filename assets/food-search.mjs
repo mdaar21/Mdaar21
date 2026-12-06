@@ -30,9 +30,13 @@ const GROUPS=[
  ['كوكيز','cookie'],['مكسرات','nuts'],['فستق','pistachio'],['كاجو','cashew'],['جوز','walnut','walnuts'],['زيتون','olives','olive'],
  ['طحينه','tahini'],['مايونيز','مايونيز','mayo','mayonnaise'],['كاتشب','كتشب','ketchup'],['لبنه','labneh'],['لبن','laban'],
  ['قشطه','قيمر','cream'],['حلوم','halloumi'],['فيتا','feta'],['مربي','jam'],['برياني','برياني','biryani'],['كبده','liver'],
+ // Words on product labels, so an Arabic name finds an English label and back
+ ['ملح','مملح','مالح','salt','salted'],['دايت','diet'],['زيرو','zero'],['لايت','light'],['قليل','low'],['ابيض','white'],['داكن','dark'],
+ ['فانيلا','فانيليا','vanilla'],['عيران','ayran'],['كولا','cola'],
 ];
 const SYN=new Map();for(const group of GROUPS)for(const word of group)SYN.set(word,group);
-const expand=t=>SYN.get(t)||[t];
+/** The word and the other words that mean the same food, in Arabic and English. */
+export const expand=t=>SYN.get(t)||[t];
 
 function within1(a,b){
  if(Math.abs(a.length-b.length)>1)return false;let i=0,j=0,edits=0;
