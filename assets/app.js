@@ -3,6 +3,7 @@ import {serviceOrigin,askRemote,clearRemoteSession} from "./remote-service.mjs";
 import {normalizeNumber,parseNumber,calculateTarget,safeDiary,safeWeights,safeTarget,finiteNutrient} from "./core.mjs";
 import {hasGrams,openDish,validParts,registerFoods,extraParts,PARTS} from "./dishes.mjs";
 import {search,matches} from "./food-search.mjs";
+import {findLabel} from "./label-lookup.mjs";
 
 const remoteOrigin=serviceOrigin();
 const serviceAvailable=Boolean(remoteOrigin)||document.querySelector('meta[name="mdaar-hosting"]')?.content!=="static";
@@ -289,7 +290,7 @@ function searchRows(s){
  const book=window.MdaarNutrition?.recipes||[];
  const h=favHits.map(([x,i])=>favRow(x,i)).join("")+recentList.map(recentRow).join("")+search(FOODS,s,x=>x.n,40).map(foodRow).join("")
   +search(LOOSE,s,id=>PARTS[id].ar,6).map(partRow).join("")+search(book,s,x=>x.name+" "+(x.nameEn||""),4).map(recipeRow).join("");
- const ai=`<button type="button" class="ai-row aib" id="aib" data-ai><b>✦ ${h?tt(`ما لقيت اللي تبيه؟ احسب «${esc(s)}» مع مدار`,`Not here? Estimate “${esc(s)}” with Mdaar`):tt(`احسب «${esc(s)}» مع مدار`,`Estimate “${esc(s)}” with Mdaar`)}</b><small>${tt("يقسمها لمكونات بالجرام، وتعدّل أي رقم قبل الحفظ","Splits it into parts in grams; change any number before saving")}</small></button>`;
+ const ai=`<button type="button" class="ai-row aib" id="aib" data-ai><b>✦ ${h?tt(`ما لقيت اللي تبيه؟ احسب «${esc(s)}» مع مدار`,`Not here? Estimate “${esc(s)}” with Mdaar`):tt(`احسب «${esc(s)}» مع مدار`,`Estimate “${esc(s)}” with Mdaar`)}</b><small>${tt("أكلة أو طبق أو منتج من البقالة، ويطلع لك بالجرام","A food, a dish or a shop product, worked out in grams")}</small></button>`;
  return h?h+ai:`<div class="msg">${tt("ما لقيناها بقائمتنا، ومدار يقدر يحسبها لك:","Not in our list yet. Mdaar can estimate it:")}</div>`+ai;
 }
 function fr(){const s=$("q").value.trim();let h="";
@@ -392,19 +393,32 @@ const eM=e=>{const detail=e?.detail?(aiErrorDetails[e.detail]||(/^[a-z_]+$/.test
 
 const N=v=>{const n=parseNumber(v);return Number.isFinite(n)?Math.min(100000,Math.max(0,n)):0},MS=()=>MEALS.map(m=>"<option"+($("ml").value===m?" selected":"")+">"+m+"</option>").join("");
 let AF=null;
-const FMTF='أرجع JSON فقط: {"name":"اسم الأكلة","note":"جملة قصيرة","components":[{"n":"المكون","a":الكمية رقم,"u":"جم أو مل","k":سعرات هذي الكمية,"p":بروتين جم,"c":كارب جم,"f":دهون جم}]}. قسّم الأكلة لكل مكوناتها الأساسية (مثلاً الكبسة: رز، دجاج، سلطة وصلصة) وكل مكون بكمية واقعية للحصة المعتادة: جم للأكل الصلب ومل للمشروبات والسوائل. القيم تخص الكمية المذكورة لا 100 جم، تقديرية وواقعية.';
+// A ready-made product (a brand from the shop, a bakery, a restaurant) stays one item at its usual piece or pack;
+// only a dish is split into its parts. Brand names are not ingredients (لوزين is a bakery, not almonds).
+const FOODQ=s=>'أنت خبير تغذية تعرف الأكل والمنتجات في السوق السعودي والخليجي. المستخدم كتب: "'+s+'" (ممكن فيها خطأ إملائي أو كتابة عامية).\nحدّد نوعها أول:\n- "product": منتج جاهز له ماركة أو شركة (من البقالة أو مخبز تجاري: بسكويت، شيبس، شوكولاتة، كيك مغلف، مشروب، ألبان، آيسكريم...) أو وجبة من مطعم معروف. انتبه للماركات المعروفة بالسعودية والخليج، مثل: المراعي، لوزين (L\'usine، مخبوزات المراعي: خبز وكرواسون وكيك ومعجنات)، 7DAYS، نادك، الصافي دانون، البيك، كودو، هرفي، ماكدونالدز. اسم الماركة مو مكوّن (لوزين ماركة مو لوز).\n- "dish": طبق يتسوّى بالبيت أو المطعم بدون ماركة.\n- "food": أكلة مفردة (فاكهة، رز، صدر دجاج، تمر...).\nللمنتج: لا تفككه لمكونات. رجّع مكوّن واحد هو المنتج نفسه بالحبة أو العبوة الفردية اللي تنباع عادة (مو العبوة العائلية)، وزنها بالجرام أو مل للمشروب، وقيمها مثل ملصقها الغذائي. "sure":true بس إذا تعرف هذا المنتج نفسه وقيمه، وإلا أعط أقرب منتج مشابه و"sure":false.\nللطبق: قسّمه لمكوناته الأساسية (مثلاً الكبسة: رز، دجاج، سلطة وصلصة) بكميات واقعية للحصة المعتادة.\nللأكلة المفردة: مكوّن واحد بحصتها المعتادة.\nاكتب الاسم مثل ما يعرفه الناس، وصحح الإملاء بس (مثلاً تصبيره ← تصبيرة).\nأرجع JSON فقط: {"kind":"product أو dish أو food","name":"الاسم","brand":"الماركة بالإنجليزي مثل Almarai، أو فاضي","en":"للمنتج: اسمه بالإنجليزي مع الماركة مثل Almarai Laban Full Fat، وإلا فاضي","sure":true أو false,"note":"جملة قصيرة: وش هو وحجم الحبة أو العبوة","components":[{"n":"المكوّن","a":الكمية رقم,"u":"جم أو مل","k":سعرات هذي الكمية,"p":بروتين جم,"c":كارب جم,"f":دهون جم}]}. القيم للكمية المذكورة لا لكل 100 جم.';
 const fa=i=>Math.min(5000,N($("ca"+i).value));
 function tot(){const t=[0,0,0,0];AF.cs.forEach((c,i)=>{const a=fa(i);t[0]+=c.k*a;t[1]+=c.p*a;t[2]+=c.c*a;t[3]+=c.f*a});return t}
 const cmt=()=>AF.cs.map((c,i)=>c.n+" "+Math.round(fa(i))+" "+c.u).join(" + ");
 function afUp(){const t=tot();AF.cs.forEach((c,i)=>$("ck"+i).textContent=fmt(c.k*fa(i)));$("akk").textContent=fmt(t[0]);$("amc").innerHTML=MAC(t[1],t[2],t[3])}
-function showFood(r,bd){if(!r||!Array.isArray(r.components)||!r.components.length)throw 0;
+// Where the numbers come from: a real label, Mdaar's knowledge of the product, or an estimate of a dish
+const labelNote=(r,label)=>label?'<p class="unit">من ملصق «'+esc(label)+'» في <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a>، محسوبة على وزن '+(AF.cs[0].u==="مل"?"العبوة":"الحبة")+'. تقدر تعدّل الوزن.</p>'
+ :r.kind==="product"?'<p class="unit">'+(r.sure===true?"ما لقينا ملصقه، فهذي أرقام تقريبية من معرفة مدار.":"ما أعرف هذا المنتج بالضبط، فهذي أرقام منتج مشابه.")+' <button type="button" class="label-entry" data-label-entry>معك العبوة؟ اكتب أرقام الملصق</button></p>':'';
+function showFood(r){if(!r||!Array.isArray(r.components)||!r.components.length)throw 0;
+const product=r.kind==="product",label=product&&typeof r.label==="string"?r.label:"",bd=label?"✦ من ملصق المنتج":product?"✦ منتج جاهز · تقدير مدار":"✦ نتيجة مدار";
 AF={name:r.name||"أكلة",cs:r.components.map(c=>{const a=N(c.a)||1,pp=N(c.p),cc=N(c.c),ff=N(c.f),ke=4*pp+4*cc+9*ff;let kk=N(c.k);if(ke>5&&(kk<=0||Math.abs(kk-ke)/ke>.2))kk=ke;return{n:c.n||"مكون",u:c.u==="مل"?"مل":"جم",a:a,k:kk/a,p:pp/a,c:cc/a,f:ff/a}})};
-$("ai").innerHTML='<div class="aic"><span class="bd">'+bd+'</span>'+'<h4>'+esc(AF.name)+'</h4><p class="unit">'+esc(r.note||"")+'</p>'+AF.cs.map((c,i)=>'<div class="ing"><span style="flex:1">'+esc(c.n)+'</span><input id="ca'+i+'" type="text" inputmode="decimal" min="0" step="5" value="'+Math.round(c.a)+'" aria-label="كمية '+esc(c.n)+'"><b>'+c.u+'</b><span class="unit" style="min-width:70px;text-align:end"><b id="ck'+i+'"></b> سعرة</span></div>').join("")+'<div class="fk" style="text-align:start;margin-top:10px"><strong id="akk" style="display:inline"></strong> <small>سعرة للوجبة كاملة</small></div><div class="mcs" id="amc"></div><p class="unit">تقدير مدار تقريبي وغير مؤكد. صحّح المكونات والأوزان قبل الحفظ.</p><div class="gr"><select id="aml" aria-label="الوجبة">'+MS()+'</select><button class="mini" id="aadd" type="button">أضف لدفتري</button><button class="mini g" id="afav" type="button">⭐ احفظ للمفضلة</button></div></div>';afUp()}
+$("ai").innerHTML='<div class="aic"><span class="bd">'+bd+'</span>'+'<h4>'+esc(AF.name)+'</h4><p class="unit">'+esc(r.note||"")+'</p>'+labelNote(r,label)+AF.cs.map((c,i)=>'<div class="ing"><span style="flex:1">'+esc(c.n)+'</span><input id="ca'+i+'" type="text" inputmode="decimal" min="0" step="5" value="'+Math.round(c.a)+'" aria-label="كمية '+esc(c.n)+'"><b>'+c.u+'</b><span class="unit" style="min-width:70px;text-align:end"><b id="ck'+i+'"></b> سعرة</span></div>').join("")+'<div class="fk" style="text-align:start;margin-top:10px"><strong id="akk" style="display:inline"></strong> <small>سعرة للوجبة كاملة</small></div><div class="mcs" id="amc"></div><p class="unit">'+(label?"القيم من الملصق، والوزن تقدر تعدّله قبل الحفظ.":"تقدير مدار تقريبي وغير مؤكد. صحّح المكونات والأوزان قبل الحفظ.")+'</p><div class="gr"><select id="aml" aria-label="الوجبة">'+MS()+'</select><button class="mini" id="aadd" type="button">أضف لدفتري</button><button class="mini g" id="afav" type="button">⭐ احفظ للمفضلة</button></div></div>';afUp()}
 async function aiFood(){const s=$("q").value.trim(),more=$("ai").closest("details");if(more)more.open=true;if(!s){$("ai").innerHTML='<div class="msg">اكتب اسم الأكلة أول.</div>';return}
-$("ai").innerHTML=LD;$("ai").scrollIntoView({block:"nearest",behavior:"smooth"});try{showFood(await ask('أنت خبير تغذية. المستخدم كتب اسم أكلة: "'+s+'" (قد تكون خليجية أو عربية أو عالمية وقد فيها خطأ إملائي). '+FMTF),"✦ نتيجة مدار")}catch(e){$("ai").innerHTML=eM(e)}$("ai").scrollIntoView({block:"nearest",behavior:"smooth"})}
+$("ai").innerHTML=LD;$("ai").scrollIntoView({block:"nearest",behavior:"smooth"});try{const epoch=aiEpoch;let r=await ask(FOODQ(s));
+ // A product gets its real label when Open Food Facts has one; its usual piece or pack stays the weight
+ if(r?.kind==="product"&&Array.isArray(r.components)&&r.components.length){const c=r.components[0],found=await findLabel([r.en,s,r.name],typeof r.brand==="string"?r.brand:"");
+  if(epoch!==aiEpoch||$("q").value.trim()!==s)return;
+  if(found){const a=found.serving||N(c.a)||100,x=a/100,L=found.label,u=c.u==="مل"?"مل":"جم";r={...r,label:found.name||String(r.name||s),note:found.serving?"حصة الملصق "+a+" "+u:r.note,components:[{n:r.name||c.n,a,u:c.u==="مل"?"مل":"جم",k:L.k*x,p:L.p*x,c:L.c*x,f:L.f*x}]}}}
+ showFood(r)}catch(e){$("ai").innerHTML=eM(e)}$("ai").scrollIntoView({block:"nearest",behavior:"smooth"})}
 $("q").addEventListener("keydown",e=>{if(e.key==="Enter"&&!$("fres").querySelector(".fr")){e.preventDefault();aiFood()}});
 $("ai").addEventListener("input",e=>{if(AF&&e.target.id&&e.target.id.startsWith("ca"))afUp()});
 $("ai").addEventListener("click",e=>{const a=e.target.closest("#aadd"),v=e.target.closest("#afav");if(!AF)return;
+if(e.target.closest("[data-label-entry]")){const manual=$("manual-food").closest("details");for(const d of [manual?.parentElement?.closest("details"),manual])if(d)d.open=true;
+ $("manual-name").value=AF.name;$("manual-grams").value=String(Math.round(fa(0)));manual?.scrollIntoView({block:"center",behavior:"smooth"});$("manual-k").focus({preventScroll:true});return}
 if(a){const saved=addCustom(AF.name,"وجبة",tot(),1,$("aml").value,cmt());rd();if(saved)a.textContent="انضافت ✓"}
 if(v){fav.push({n:AF.name,cm:cmt(),b:tot()});if(sv("mdaar_f",fav))v.textContent="تحفظت ⭐"}});
 $("ai-examples").addEventListener("click",e=>{const b=e.target.closest("[data-ex]");if(b){$("q").value=b.dataset.ex;fr();aiFood()}});
@@ -470,7 +484,7 @@ Object.assign(translations,{
 "سعرة حرارية باليوم":"kcal per day","الحرق الأساسي (BMR)":"Basal metabolic rate (BMR)","إجمالي الحرق مع نشاطك":"Estimated daily energy expenditure",
 "دوّن كل اللي تاكله وشوف كم باقي لك من سعراتك وماكروزك.":"Log your food and see your remaining calories and macros.",
 "وجبات رئيسية":"Main meals","نشويات":"Starches","ألبان ودهون":"Dairy & fats","فواكه وخضار":"Fruit & vegetables","مشروبات":"Drinks","حلويات وسناك":"Desserts & snacks","وصفات":"Recipes","⭐ المفضلة":"★ Favorites",
-"اكتب أي أكلة في البحث فوق. إذا ما كانت بقائمتنا اضغط «احسب مع مدار» في آخر النتائج، ويقسمها لك بالجرامات. جرّب:":"Type any food in the search above. If it is not in our list, choose “Estimate with Mdaar” at the end of the results and it is split into grams. Try:",
+"اكتب أي أكلة أو منتج في البحث فوق. إذا ما كانت بقائمتنا اضغط «احسب مع مدار» في آخر النتائج: الطبق يتقسم لمكوناته بالجرام، ومنتج البقالة يجيك بملصقه إذا لقيناه. جرّب:":"Type any food or product in the search above. If it is not in our list, choose “Estimate with Mdaar” at the end of the results: a dish is split into its parts in grams, and a shop product comes with its label when we find it. Try:",
 "قاعدة الأطعمة الأصلية قيمها تقريبية وتنتظر توثيق المصادر. راجع الملصق الغذائي عند توفره.":"The original food database contains approximate values awaiting source verification. Use the food label when available.",
 "أدخل القيم لكل 100 جم من الملصق؛ نحسب حصتك بالجرام.":"Enter label values per 100 g; we calculate your portion in grams.",
 "توزيع جاهز على 4 وجبات يقارب سعراتك وهدفك. غيّر أي وجبة، وأضفها لدفترك بضغطة.":"Explore four daily meal ideas. Swap a meal and add it to your diary. Targets and values remain estimates.",
